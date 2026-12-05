@@ -1,0 +1,260 @@
+import { expect, test } from '@playwright/test'
+import type { Page } from '@playwright/test'
+
+const main = '3017620422003'
+const fallback = '036000291452'
+const missing = '3068320115153'
+const alternative = '96385074'
+const nutrition = {
+  'energy-kj_100g': 1550, sugars_100g: 1, 'saturated-fat_100g': 1.2,
+  salt_100g: 0, fiber_100g: 10, proteins_100g: 14, 'fruits-vegetables-legumes_100g': 0,
+}
+const facts = {
+  code: main, product_name: 'Test cereal', brands: 'Example Foods', quantity: '300 g',
+  ingredients_text: 'Oats, milk, Red 40.', additives_tags: ['en:e129'], allergens_tags: ['en:milk'],
+  nova_group: 4, categories_tags: ['en:breakfast-cereals'], nutriments: nutrition,
+}
+const alternate = { code: alternative, product_name: 'Plain whole oats', ingredients_text: 'Whole oats', nutriments: nutrition }
+const usda = {
+  dataType: 'Branded', gtinUpc: fallback, description: 'USDA cured pork', brandOwner: 'Test Deli', ingredients: 'Pork, sodium nitrite',
+  foodNutrients: [
+    { nutrientId: 1062, value: 550 }, { nutrientId: 2000, value: 2 }, { nutrientId: 1258, value: 1 },
+    { nutrientId: 1093, value: 400 }, { nutrientId: 1003, value: 20 },
+  ],
+}
+async function mockProviders(page: Page) {
+  await page.route('**/registerSW.js', route => route.fulfill({ contentType: 'text/javascript', body: '' }))
+  await page.route(/^https:\/\/(?:world\.open(?:food|products)facts\.org|api\.nal\.usda\.gov|api\.upcitemdb\.com)\//, async route => {
+    const url = new URL(route.request().url())
+    const fulfill = (json: unknown, status = 200) => route.fulfill({ status, json, headers: { 'access-control-allow-origin': '*' } })
+    if (url.host === 'world.openfoodfacts.org') {
+      if (url.pathname === '/cgi/search.pl') return fulfill({ products: [facts] })
+      if (url.pathname === '/api/v2/search') return fulfill({ products: [facts, alternate] })
+      const code = url.pathname.split('/').at(-1)?.replace('.json', '').replace(/^0+/, '')
+      if (code === main) return fulfill({ status: 1, product: facts })
+      if (code === alternative) return fulfill({ status: 1, product: alternate })
+      return fulfill({ status: 0 }, 404)
+    }
+    if (url.host === 'api.nal.usda.gov') {
+      const query = url.searchParams.get('query') ?? ''
+      if (query === 'cereal') return fulfill({ foods: [usda,
+        { ...usda, gtinUpc: '0' + main, description: 'Duplicate FROM USDA' }] })
+      if (query.replace(/^0+/, '') === fallback.replace(/^0+/, '')) return fulfill({ foods: [usda] })
+      return fulfill({ foods: [] })
+    }
+    return fulfill({}, 404)
+  })
+  await page.goto('./')
+}
+
+async function tab(page: Page, name: string) {
+  await page.getByRole('navigation').getByRole('button', { name, exact: true }).click()
+}
+
+async function scan(page: Page, barcode: string) {
+  await page.getByLabel('Enter barcode').fill(barcode)
+  await page.getByRole('button', { name: 'Look up' }).click()
+}
+
+const score = (page: Page) => page.getByRole('region', { name: 'OpenLabel score' })
+const title = (page: Page, name: string) => page.getByRole('heading', { name, exact: true })
+
+test('manual scan shows nutrition, raw and structured additives, and better alternatives', async ({ page }) => {
+  await mockProviders(page)
+  await scan(page, main)
+  await expect(title(page, 'Test cereal')).toBeVisible()
+  await expect(page.getByText('Example Foods · 300 g')).toBeVisible()
+  await expect(score(page)).toContainText('68')
+  await expect(score(page)).toContainText(' / 60')
+  await expect(page.getByRole('region', { name: 'Nutrition' })).toContainText('Raw -5')
+  await expect(page.getByRole('row', { name: /Sugars/ })).toContainText('1 g')
+  await page.getByText(/Allura Red AC/).click()
+  await expect(page.getByText('Detected by taxonomy and ingredient text.')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'EFSA', exact: true })).toBeVisible()
+  await expect(page.locator('mark')).toHaveText('Red 40')
+  await expect(title(page, 'Better alternatives')).toBeVisible()
+  await page.getByRole('button', { name: /Plain whole oats/ }).click()
+  await expect(title(page, 'Plain whole oats')).toBeVisible()
+  await page.getByRole('button', { name: 'Back to product' }).click()
+  await expect(title(page, 'Test cereal')).toBeVisible()
+})
+
+test('USDA fallback supplies nutrition and uncatalogued raw ingredient alerts', async ({ page }) => {
+  await mockProviders(page)
+  await scan(page, fallback)
+  await expect(title(page, 'USDA cured pork')).toBeVisible()
+  await expect(page.getByText('USDA FDC', { exact: true })).toBeVisible()
+  await expect(page.getByText(/Raw /)).toBeVisible()
+  await expect(score(page)).toContainText('Score capped at 49/100 because of a high-risk additive.')
+  await page.locator('summary').filter({ hasText: 'Sodium nitrite' }).click()
+  await expect(page.getByText('Detected by ingredient text.')).toBeVisible()
+})
+
+test('a missing barcode can be scored locally and reopened from persistent history', async ({ page }) => {
+  await mockProviders(page)
+  const directUpcRequests: string[] = []
+  page.on('request', request => {
+    if (new URL(request.url()).hostname === 'api.upcitemdb.com') directUpcRequests.push(request.url())
+  })
+  await scan(page, missing)
+  await expect(title(page, 'Product not found')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Retry lookup' })).toHaveCount(0)
+  expect(directUpcRequests).toEqual([])
+  const form = page.getByRole('region', { name: 'Add product locally' })
+  await expect(form).toHaveCSS('border-top-color', 'rgb(216, 214, 206)')
+  for (const selector of ['input[name="name"]', 'select[name="category"]', 'textarea[name="ingredients"]']) {
+    await expect(form.locator(selector)).toHaveCSS('border-top-color', 'rgb(133, 131, 122)')
+  }
+  await page.getByLabel('Name', { exact: true }).fill('My local product')
+  for (const [name, value] of [['Energy (kJ)', '300'], ['Sugars (g)', '0'], ['Saturated fat (g)', '0'], ['Salt (g)', '0'], ['Protein (g)', '6']]) {
+    await page.getByLabel(name, { exact: true }).fill(value)
+  }
+  await page.getByLabel('Ingredients', { exact: true }).fill('Oats')
+  await page.getByRole('button', { name: 'Save local product' }).click()
+  await expect(title(page, 'My local product')).toBeVisible()
+  await expect(score(page)).toContainText('82')
+  await expect(page.getByText('Local', { exact: true })).toBeVisible()
+  await page.reload()
+  await tab(page, 'History')
+  await page.getByRole('button', { name: /^My local product/ }).click()
+  await expect(title(page, 'My local product')).toBeVisible()
+})
+
+test('upstream outage offers retry above the local form and is not called a definitive miss', async ({ page }) => {
+  await mockProviders(page)
+  let unavailable = true
+  await page.route('https://world.openfoodfacts.org/api/v2/product/**', route => unavailable
+    ? route.fulfill({ status: 503, json: {}, headers: { 'access-control-allow-origin': '*' } })
+    : route.fallback())
+  await scan(page, missing)
+  await expect(page.getByRole('alert')).toHaveText('Upstream lookup incomplete — Open Food Facts returned an error or timed out.')
+  await expect(title(page, 'Product not found')).toHaveCount(0)
+  await expect(title(page, 'Add product locally')).toBeVisible()
+  unavailable = false
+  await page.getByRole('button', { name: 'Retry lookup' }).click()
+  await expect(title(page, 'Product not found')).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
+test('a saved UPCitemdb proxy supplies fallback barcode metadata', async ({ page }) => {
+  await mockProviders(page)
+  await page.route('https://proxy.example/upc?**', route => {
+    const url = new URL(route.request().url())
+    expect(url.searchParams.get('upc')?.replace(/^0+/, '')).toBe(missing)
+    return route.fulfill({ json: { items: [{ ean: missing, title: 'Proxied UPC product' }] },
+      headers: { 'access-control-allow-origin': '*' } })
+  })
+  await tab(page, 'Settings')
+  await page.getByLabel('UPCitemdb proxy URL').fill('https://proxy.example/upc')
+  await page.getByRole('button', { name: 'Save UPCitemdb proxy' }).click()
+  await expect(page.getByRole('status')).toHaveText('UPCitemdb proxy updated.')
+  await page.reload()
+  await tab(page, 'Scan')
+  await scan(page, missing)
+  await expect(title(page, 'Proxied UPC product')).toBeVisible()
+  await expect(page.getByText('UPCitemdb', { exact: true })).toBeVisible()
+})
+
+test('search merges both databases and opens the chosen result', async ({ page }) => {
+  await mockProviders(page)
+  await tab(page, 'Search')
+  await page.getByLabel('Product name or brand').fill('cereal')
+  await page.getByRole('main').getByRole('button', { name: 'Search', exact: true }).click()
+  const results = page.getByRole('list', { name: 'Search results' })
+  await expect(results.getByRole('listitem')).toHaveCount(2)
+  await expect(results.getByText('Duplicate FROM USDA')).toHaveCount(0)
+  await results.getByRole('button', { name: /USDA cured pork/ }).click()
+  await expect(title(page, 'USDA cured pork')).toBeVisible()
+})
+
+test('food alerts and normalized weights are applied and can be reset', async ({ page }) => {
+  await mockProviders(page)
+  await tab(page, 'Settings')
+  await page.getByRole('checkbox', { name: 'Milk', exact: true }).check()
+  await page.getByLabel('Additives weight').fill('0')
+  await page.getByLabel('Organic weight').fill('0')
+  await tab(page, 'Scan')
+  await scan(page, main)
+  await expect(page.getByRole('alert')).toContainText('Ingredient alerts: Milk')
+  await expect(score(page)).toContainText('89')
+  await tab(page, 'Settings')
+  await page.getByRole('button', { name: 'Reset to default 60/30/10' }).click()
+  await tab(page, 'Scan')
+  await scan(page, main)
+  await expect(score(page)).toContainText('68')
+})
+
+test('bookmarks filter history and cached products open while offline', async ({ page, context }) => {
+  await mockProviders(page)
+  await scan(page, main)
+  await expect(title(page, 'Test cereal')).toBeVisible()
+  await page.getByRole('button', { name: 'Bookmark', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Remove bookmark' })).toBeVisible()
+  await tab(page, 'History')
+  await page.getByRole('button', { name: 'Saved', exact: true }).click()
+  await expect(page.getByRole('listitem')).toHaveCount(1)
+  await context.setOffline(true)
+  await page.getByRole('button', { name: /^Test cereal/ }).click()
+  await expect(title(page, 'Test cereal')).toBeVisible()
+  await page.getByRole('button', { name: 'Remove bookmark' }).click()
+  await expect(page.getByRole('button', { name: 'Bookmark', exact: true })).toBeVisible()
+})
+
+test('390px viewport has no horizontal overflow on all tabs and detail', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockProviders(page)
+  const fits = () => expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  for (const name of ['Scan', 'Search', 'History', 'Settings']) {
+    await tab(page, name)
+    await fits()
+  }
+  await tab(page, 'Scan')
+  await scan(page, main)
+  await expect(title(page, 'Test cereal')).toBeVisible()
+  await fits()
+})
+
+test('camera permission denial keeps photo and manual options available', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'mediaDevices', { value: {
+      getUserMedia: async () => { throw new DOMException('Denied', 'NotAllowedError') },
+    } })
+  })
+  await mockProviders(page)
+  await page.getByRole('button', { name: 'Start camera' }).click()
+  await expect(page.getByRole('alert')).toContainText('Camera permission was denied')
+  await expect(page.getByLabel('Decode from photo')).toBeAttached()
+  await expect(page.getByLabel('Enter barcode')).toBeVisible()
+})
+
+test('a photo decoded by BarcodeDetector opens its product', async ({ page }) => {
+  await page.addInitScript(barcode => {
+    Object.defineProperty(globalThis, 'BarcodeDetector', { value: class {
+      static async getSupportedFormats() { return ['ean_13'] }
+      async detect() { return [{ rawValue: barcode, format: 'ean_13' }] }
+    } })
+  }, main)
+  await mockProviders(page)
+  await page.getByLabel('Decode from photo').setInputFiles('public/icon-192.png')
+  await expect(title(page, 'Test cereal')).toBeVisible()
+})
+
+test('ZXing reads a real EAN-13 image without BarcodeDetector', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(globalThis, 'BarcodeDetector', { value: undefined })
+  })
+  const left = ['0001101', '0011001', '0010011', '0111101', '0100011', '0110001', '0101111', '0111011', '0110111', '0001011']
+  const invert = (data: string) => [...data].map(bit => bit === '0' ? '1' : '0').join('')
+  const parity = 'LLGGGL'
+  const encodedLeft = [...main.slice(1, 7)].map((digit, index) => {
+    const data = left[Number(digit)]
+    return parity[index] === 'L' ? data : [...invert(data)].reverse().join('')
+  }).join('')
+  const encodedRight = [...main.slice(7)].map(digit => invert(left[Number(digit)])).join('')
+  const bits = '101' + encodedLeft + '01010' + encodedRight + '101'
+  const bars = [...bits].map((bit, index) => bit === '1' ? `<rect x="${(index + 12) * 4}" y="8" width="4" height="120"/>` : '').join('')
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="476" height="138"><rect width="100%" height="100%" fill="white"/>${bars}</svg>`
+  await mockProviders(page)
+  await page.getByLabel('Decode from photo').setInputFiles({ name: 'label.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(svg) })
+  await expect(title(page, 'Test cereal')).toBeVisible()
+})

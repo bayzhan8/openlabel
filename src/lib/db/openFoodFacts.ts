@@ -1,0 +1,90 @@
+import { normalizeBarcode } from '../barcode'
+import type { NormalizedBarcode } from '../barcode'
+import type { NormalizedProduct } from '../../types/product'
+import { classify, imageUrl, list, number, record, scale, sourced, strings, text } from './shared'
+import type { JsonFetch } from './shared'
+
+const base = 'https://world.openfoodfacts.org'
+const fields = 'code,product_name,product_name_en,brands,quantity,image_front_url,ingredients_text,ingredients_text_en,additives_tags,allergens_tags,categories_tags,labels_tags,nova_group,nutriments,nutriscore'
+const certifications = new Set(['en:usda-organic', 'en:eu-organic', 'en:canada-organic', 'en:ab-agriculture-biologique', 'en:japanese-organic-jas', 'en:soil-association-organic'])
+
+function factsProduct(product: Record<string, unknown>, gtin: string, source: 'open-food-facts' | 'open-products-facts'): NormalizedProduct | null {
+  const categories = strings(product.categories_tags)
+  const labels = strings(product.labels_tags)
+  const allergens = strings(product.allergens_tags)
+  const organicLabels = labels.filter(label => certifications.has(label))
+  const nova = number(product.nova_group)
+  const n = record(product.nutriments)
+  const nutri2023 = record(record(record(product.nutriscore)['2023']).data)
+  return sourced(gtin, source, {
+    name: text(product.product_name_en) ?? text(product.product_name),
+    brand: text(product.brands),
+    quantity: text(product.quantity),
+    imageUrl: imageUrl(product.image_front_url),
+    category: classify(categories),
+    categories: categories.length ? categories : undefined,
+    ingredientsText: text(product.ingredients_text_en) ?? text(product.ingredients_text),
+    additivesTags: Array.isArray(product.additives_tags) && product.additives_tags.length ? strings(product.additives_tags) : undefined,
+    allergens: allergens.length ? allergens : undefined,
+    nova: nova && Number.isInteger(nova) && nova <= 4 ? nova : undefined,
+    organicLabels: organicLabels.length ? organicLabels : undefined,
+    organicVerified: organicLabels.length ? true : undefined,
+    nutriments: {
+      energyKj: number(n['energy-kj_100g']) ?? number(n.energy_100g) ?? scale(number(n['energy-kcal_100g']), 4.184),
+      sugars: number(n.sugars_100g),
+      saturatedFat: number(n['saturated-fat_100g']),
+      totalFat: number(n.fat_100g),
+      salt: number(n.salt_100g) ?? scale(number(n.sodium_100g), 2.5),
+      fiber: number(n.fiber_100g),
+      protein: number(n.proteins_100g),
+      fvlPercent: number(n['fruits-vegetables-legumes_100g']) ?? number(nutri2023.fruits_vegetables_legumes),
+    },
+  })
+}
+
+export async function fetchFactsProduct(code: NormalizedBarcode, get: JsonFetch, source: 'open-food-facts' | 'open-products-facts', host: string) {
+  for (const query of code.queries) {
+    const result = record(await get(`${host}/api/v2/product/${query}.json?fields=${fields}`, {
+      isMiss: status => status === 404,
+      validate: value => {
+        const response = record(value)
+        return response.status === 0 || (response.status === 1 && Object.keys(record(response.product)).length > 0)
+      },
+    }))
+    const product = record(result.product)
+    const returned = text(product.code) ?? text(result.code)
+    if (result.status !== 1 || (returned && normalizeBarcode(returned)?.gtin !== code.gtin && returned !== query)) continue
+    const normalized = factsProduct(product, code.gtin, source)
+    if (normalized) return normalized
+  }
+  return null
+}
+
+export function lookupOpenFoodFacts(code: NormalizedBarcode, get: JsonFetch) {
+  return fetchFactsProduct(code, get, 'open-food-facts', base)
+}
+
+function searchProducts(value: unknown, excluded?: string) {
+  const seen = new Set([excluded])
+  return list(record(value).products).flatMap(item => {
+    const product = record(item)
+    const barcode = normalizeBarcode(text(product.code) ?? '')?.gtin
+    if (!barcode || seen.has(barcode)) return []
+    const hit = factsProduct(product, barcode, 'open-food-facts')
+    if (!hit?.name) return []
+    seen.add(barcode)
+    return [hit]
+  })
+}
+
+export async function searchOpenFoodFacts(term: string, get: JsonFetch) {
+  if (!term.trim()) return []
+  const params = new URLSearchParams({ search_terms: term.trim(), search_simple: '1', action: 'process', json: '1', page_size: '20', fields })
+  return searchProducts(await get(`${base}/cgi/search.pl?${params}`))
+}
+
+export async function alternativesOpenFoodFacts(category: string, exclude: string, get: JsonFetch) {
+  if (!category.trim()) return []
+  const params = new URLSearchParams({ categories_tags: category, page_size: '24', fields })
+  return searchProducts(await get(`${base}/api/v2/search?${params}`), normalizeBarcode(exclude)?.gtin)
+}

@@ -1,0 +1,56 @@
+# OpenLabel specification
+Food only. OpenLabel is an independent web app, not affiliated with Yuka or the official Nutri-Score program. Scores are food comparison estimates, not medical or safety advice.
+
+## Nutri-Score 2023
+Reference: [official Q&A, calculation methods](https://www.santepubliquefrance.fr/sites/default/files/rdd/document/FAQ-updatedAlgo-V11.pdf). Use label values per 100 g (or 100 mL for beverages), as sold. Negative points N minus positive points P gives the raw score. Each threshold strictly exceeded adds one point (including repeated thresholds), except the fat ratio where equality counts.
+
+| Component | General thresholds | Beverage override | Fats/oils/nuts/seeds override |
+| --- | --- | --- | --- |
+| Energy, kJ | 335, 670, 1005, 1340, 1675, 2010, 2345, 2680, 3015, 3350 | 30, 90, 150, 210, 240, 270, 300, 330, 360, 390 | Use saturates × 37 kJ/g: 120, 240, 360, 480, 600, 720, 840, 960, 1080, 1200 |
+| Sugars, g | 3.4, 6.8, 10, 14, 17, 20, 24, 27, 31, 34, 37, 41, 44, 48, 51 | 0.5, 2, 3.5, 5, 6, 7, 8, 9, 10, 11 | Same |
+| Saturates, g | 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 | Same | Use saturates ÷ total fat × 100 (zero for zero fat and saturates): 10, 16, 22, 28, 34, 40, 46, 52, 58, 64; inclusive |
+| Salt, g | 0.2 to 4.0 in increments of 0.2 | Same | Same |
+| NNS | None | +4 once if any eligible non-nutritive sweetener is present | None |
+| Fiber, g | 3, 4.1, 5.2, 6.3, 7.4 | Same | Same |
+| Protein, g | 2.4, 4.8, 7.2, 9.6, 12, 14, 17 | 1.2, 1.5, 1.8, 2.1, 2.4, 2.7, 3 | Same |
+| Fruit/vegetable/legume (FVL), % | 40, 60, 80, 80, 80 | 40, 40, 60, 60, 80, 80 | Same; include eligible oils |
+
+General foods exclude protein once N ≥ 11 except cheese; the 2023 official formula removed the earlier FVL exception. Red meat protein points are capped at two before applying exclusion. Fats exclude protein at N ≥ 7. Drinks never exclude protein. Plain water is A regardless of panel, raw 0 by app convention. Infer water only from explicit product metadata, not from zero calories.
+
+NNS uses the EU list described in Q&A Appendix 3: E950, E951, E952, E954, E955, E957, E959, E960 and its variants, E961, E962, E969. Alitame (E956) and sugar alcohols are not counted.
+
+| Category | A | B | C | D | E |
+| --- | --- | --- | --- | --- | --- |
+| General | ≤0 | 1–2 | 3–10 | 11–18 | ≥19 |
+| Fats/oils/nuts/seeds | ≤−6 | −5–2 | 3–10 | 11–18 | ≥19 |
+| Beverages | Plain water | ≤2 | 3–6 | 7–9 | ≥10 |
+
+Missing or invalid negative nutrient inputs and protein prevent calculation. Missing fiber and FVL are conservatively counted as zero and flagged. Fat-category products require total fat rather than total energy. Missing beverage ingredient evidence means NNS is not confirmed and must be flagged. Provider classification and ingredient metadata can be incomplete; the score is not an official label.
+
+## OpenLabel score
+Use linear interpolation between the raw points and nutrition quality knots below; clamp beyond endpoints. Water quality is 100. Scores higher on this scale are better.
+- General: (−17,100), (0,84), (2,76), (10,50), (11,49), (18,30), (55,0).
+- Fats: (−17,100), (−6,84), (2,76), (10,50), (11,49), (18,30), (55,0).
+- Drinks other than water: (−18,90), (2,76), (6,50), (7,49), (9,30), (54,0).
+
+Additives quality = max(0,30 − penalties) ÷ 30 × 100. Sum one penalty per distinct additive: none 0, limited 6, moderate 15, high 30. These are editorial evidence/concern tiers, not exposure estimates or regulatory claims. Organic quality is 100 if a recognized certification is documented, otherwise 0. Default weights 60/30/10 yield the sum of weighted components. Custom finite nonnegative weights are normalized to sum to one; invalid or all-zero settings revert to defaults. Round the total to the nearest integer; cap at 49 if Nutri-Score D/E or any high additive. Excellent ≥75, Good ≥50, Poor ≥25, otherwise Bad. An uncomputable nutrition score yields no total/verdict. Missing additive evidence is reported, not presented as a clean ingredient list.
+
+## Barcode and providers
+Input is a digit string (surrounding whitespace ignored). Validate the GS1 right-to-left alternating 3/1 check digit for EAN-8, UPC-A, EAN-13, GTIN-14. UPC-E with number system 0 or 1 expands its six compressed digits per GS1 and validates the expanded UPC-A. An eight-digit string that validates as both is EAN-8 by default; scanner format may explicitly select UPC-E. Left-pad to 14 digits for cache identity and cross-provider comparison; query equivalent retail representations, including UPC-A and its leading-zero EAN-13. Do not conflate a nonzero GTIN-14 packaging indicator with the retail item.
+
+Look up custom local product first, then fresh IndexedDB cache (seven-day TTL). On miss use Open Food Facts v2, USDA FoodData Central Branded, Open Products Facts v2, and optionally UPCitemdb Trial, in that order. Stop when adequate required nutrition and ingredients are present; otherwise fill absent fields from later exact GTIN matches. First present value wins, including numeric zero. Keep the ingredient text and additive tags together when switching ingredient sources; keep reported allergen tags even if the text comes from a different provider. Record per-field and per-nutrient provenance. Keep stale results as a fallback when providers are unavailable; do not refresh stale TTL on failure.
+
+UPCitemdb's trial endpoint sends `Access-Control-Allow-Origin: https://www.upcitemdb.com`. The browser never calls it directly. Skip this provider unless the user sets `corsProxyUrl` in Settings, or a caller explicitly injects an endpoint for tests or non-browser use. Send a GET to the configured HTTPS proxy with an `upc` query parameter. The proxy must return the upstream JSON and HTTP status and allow the app's origin via CORS. A skipped provider is not a failure.
+
+Independently time out each request. Keep per-provider errors for transport failures (including offline and CORS), timeouts, unsuccessful HTTP responses other than provider misses, and invalid responses. A provider's normal no-match responses do not count as errors. Return `not_found` only with no product and no provider errors; otherwise a missing product with errors is `partial_outage`. Show the failing providers and a retry above the local form. A found product, including a stale cached fallback, takes precedence over either missing state.
+
+USDA defaults to DEMO_KEY; an optional user key goes only to USDA. Convert real per-serving quantities using the documented serving mass or volume. Do not substitute a text match for an exact GTIN. Name search queries Open Food Facts and USDA Branded Foods in parallel and merges results by canonical GTIN. Category alternatives use Open Food Facts; exclude the current GTIN and show up to four products with a higher computed score.
+
+## Ingredient evidence
+Match known aliases and E-numbers case-insensitively using whole-token boundaries in raw labels and exact normalized structured tags. Recognize Unicode separators, allow common E-number spacing, and deduplicate by canonical ID. The dataset is curated rather than exhaustive; absence of a match is not a safety claim. Cite each E-number's Open Food Facts taxonomy entry and specific scientific or regulatory assessments for major additives. Display any upstream allergen tags independently of user preferences. If any tag's readable name is not present in the ingredient text, flag the text as potentially incomplete.
+
+## Form controls
+Use `#85837A` for input, select, and textarea borders. It contrasts at 3.80:1 on white and 3.64:1 on paper. Keep structural card and divider borders at `#D8D6CE`.
+
+## Privacy and offline operation
+No account, tracking, or application server. Camera and file decoding are local; barcode and search queries go to product providers, which can see request IP addresses. The IBM Plex Mono web font loads from Google Fonts with an offline system fallback. Service worker precaches the app shell. IndexedDB stores products, preferences, bookmarks, and history locally. With no network, only cached and custom product data are available.
