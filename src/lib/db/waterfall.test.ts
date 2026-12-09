@@ -10,6 +10,37 @@ const nutrition = { 'energy-kj_100g': 420, sugars_100g: 3, 'saturated-fat_100g':
 let n = 0
 const storage = () => createLabelStorage(`waterfall-${++n}`)
 
+it.each(['503', 'network', 'timeout'] as const)('uses Search-a-licious when primary OFF search fails: %s', async failure => {
+  const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+    const url = new URL(String(input))
+    if (url.hostname === 'world.openfoodfacts.org') {
+      if (failure === 'network') throw new TypeError('Failed to fetch')
+      if (failure === 'timeout') return new Promise<Response>(() => {})
+      return new Response(null, { status: 503 })
+    }
+    if (url.hostname === 'api.nal.usda.gov') return response({ foods: [] })
+    return response({ hits: [
+      { code: upc, product_name: 'Oat cereal', brands: ['xx:test-brand'], nutriments: nutrition },
+      { code: gtin, product_name: 'Duplicate' }, { code: 'invalid', product_name: 'Invalid' },
+    ] })
+  })
+  const lookup = createProductLookup({ fetcher, storage: storage(), timeoutMs: 30 })
+  expect(await lookup.search(' oats & milk ')).toMatchObject([
+    { barcode: gtin, name: 'Oat cereal', brand: 'test brand', sources: { name: 'open-food-facts' } },
+  ])
+  const fallback = fetcher.mock.calls.map(([input]) => new URL(String(input))).find(url => url.hostname === 'search.openfoodfacts.org')
+  expect(fallback?.pathname).toBe('/search')
+  expect(fallback?.searchParams.get('q')).toBe('oats & milk')
+})
+
+it('does not query Search-a-licious when the primary endpoint returns an empty result', async () => {
+  const fetcher = vi.fn(async (input: RequestInfo | URL) =>
+    String(input).includes('usda.gov') ? response({ foods: [] }) : response({ products: [] }))
+  expect(await createProductLookup({ fetcher, storage: storage() }).search('nothing')).toEqual([])
+  expect(fetcher.mock.calls.map(([input]) => new URL(String(input)).hostname).sort())
+    .toEqual(['api.nal.usda.gov', 'world.openfoodfacts.org'])
+})
+
 it('short-circuits a complete OFF result and caches across UPC/EAN representations', async () => {
   const fetcher = vi.fn(async () => response({ status: 1, code: upc, product: {
     product_name: 'Test pasta', ingredients_text: 'wheat', nutriments: nutrition, labels_tags: ['en:usda-organic'],

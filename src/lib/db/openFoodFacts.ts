@@ -18,7 +18,7 @@ function factsProduct(product: Record<string, unknown>, gtin: string, source: 'o
   const nutri2023 = record(record(record(product.nutriscore)['2023']).data)
   return sourced(gtin, source, {
     name: text(product.product_name_en) ?? text(product.product_name),
-    brand: text(product.brands),
+    brand: text(product.brands) ?? (strings(product.brands).map(tag => tag.replace(/^[a-z]{2}:/, '').replaceAll('-', ' ')).join(', ') || undefined),
     quantity: text(product.quantity),
     imageUrl: imageUrl(product.image_front_url),
     category: classify(categories),
@@ -64,9 +64,9 @@ export function lookupOpenFoodFacts(code: NormalizedBarcode, get: JsonFetch) {
   return fetchFactsProduct(code, get, 'open-food-facts', base)
 }
 
-function searchProducts(value: unknown, excluded?: string) {
+function searchProducts(products: unknown[], excluded?: string) {
   const seen = new Set([excluded])
-  return list(record(value).products).flatMap(item => {
+  return products.flatMap(item => {
     const product = record(item)
     const barcode = normalizeBarcode(text(product.code) ?? '')?.gtin
     if (!barcode || seen.has(barcode)) return []
@@ -78,13 +78,19 @@ function searchProducts(value: unknown, excluded?: string) {
 }
 
 export async function searchOpenFoodFacts(term: string, get: JsonFetch) {
-  if (!term.trim()) return []
-  const params = new URLSearchParams({ search_terms: term.trim(), search_simple: '1', action: 'process', json: '1', page_size: '20', fields })
-  return searchProducts(await get(`${base}/cgi/search.pl?${params}`))
+  const query = term.trim()
+  if (!query) return []
+  const params = new URLSearchParams({ search_terms: query, search_simple: '1', action: 'process', json: '1', page_size: '20', fields })
+  const primary = record(await get(`${base}/cgi/search.pl?${params}`))
+  if (Array.isArray(primary.products)) return searchProducts(primary.products)
+  const fallback = new URLSearchParams({ q: query, page_size: '20', fields })
+  const response = record(await get(`https://search.openfoodfacts.org/search?${fallback}`))
+  return searchProducts(list(response.hits))
 }
 
 export async function alternativesOpenFoodFacts(category: string, exclude: string, get: JsonFetch) {
   if (!category.trim()) return []
   const params = new URLSearchParams({ categories_tags: category, page_size: '24', fields })
-  return searchProducts(await get(`${base}/api/v2/search?${params}`), normalizeBarcode(exclude)?.gtin)
+  const response = record(await get(`${base}/api/v2/search?${params}`))
+  return searchProducts(list(response.products), normalizeBarcode(exclude)?.gtin)
 }

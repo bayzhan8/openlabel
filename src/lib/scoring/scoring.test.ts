@@ -61,3 +61,56 @@ it.each([[0, 'A'], [1, 'B'], [2, 'B'], [3, 'C'], [10, 'C'], [11, 'D'], [18, 'D']
   expect(calculateNutriScore({ ...base, salt: n ? n / 5 + 0.01 : 0 })?.grade).toBe(grade))
 it.each([[2, 'B'], [3, 'C'], [6, 'C'], [7, 'D'], [9, 'D'], [10, 'E']] as const)('drink raw %s has grade %s', (n, grade) =>
   expect(calculateNutriScore({ ...base, salt: n / 5 + 0.01 }, 'beverage')?.grade).toBe(grade))
+
+function* profiles() {
+  let seed = 0x5eed
+  const random = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 2 ** 32
+  for (let i = 0; i < 128; i++) {
+    yield {
+      energyKj: random() * 2600, sugars: random() * 35, saturatedFat: random() * 12,
+      salt: random() * 3, protein: random() * 25, fiber: random() * 12,
+      fvlPercent: random() * 100, totalFat: 20,
+    }
+  }
+}
+
+it('never increases scores when sugars, saturated fat, or salt rise', () => {
+  for (const nutrients of profiles()) {
+    for (const category of ['general', 'beverage', 'fat-oil-nuts-seeds', 'cheese', 'red-meat'] as const) {
+      const initial = calculateOpenLabelScore(product(category, nutrients))
+      for (const key of ['sugars', 'saturatedFat', 'salt'] as const) {
+        const next = calculateOpenLabelScore(product(category, { ...nutrients, [key]: nutrients[key] + 4 }))
+        expect(next.nutriScore!.raw).toBeGreaterThanOrEqual(initial.nutriScore!.raw)
+        expect(next.total).toBeLessThanOrEqual(initial.total!)
+      }
+    }
+  }
+})
+
+it('caps high-risk additive scores and preserves proportional weight normalization', () => {
+  for (const nutrients of profiles()) {
+    const item = product('general', nutrients, { additivesTags: ['en:e250'], organicVerified: true })
+    const weights = { nutrition: nutrients.protein, additives: nutrients.sugars, organic: nutrients.salt }
+    const score = calculateOpenLabelScore(item, weights)
+    const scaled = calculateOpenLabelScore(item, { nutrition: weights.nutrition * 8, additives: weights.additives * 8, organic: weights.organic * 8 })
+    expect(score.capped).toBe(true)
+    expect(score.total).toBeGreaterThanOrEqual(0)
+    expect(score.total).toBeLessThanOrEqual(49)
+    expect(Object.values(score.maximums).reduce((sum, weight) => sum + weight, 0)).toBeCloseTo(100)
+    expect(scaled).toEqual(score)
+  }
+})
+
+it('rejects invalid required nutrients and bounds scores with extreme nutrients and weights', () => {
+  for (const invalid of [NaN, -1, -Infinity, Infinity]) {
+    expect(calculateOpenLabelScore(product('general', { sugars: invalid })).total).toBeNull()
+    const item = product('general', { fiber: invalid })
+    expect(calculateOpenLabelScore(item, { nutrition: invalid, additives: 2, organic: 3 })).toEqual(calculateOpenLabelScore(item))
+  }
+  for (const value of [0, Number.MIN_VALUE, Number.MAX_VALUE]) {
+    const item = product('general', { sugars: value, saturatedFat: value, salt: value, energyKj: value, protein: value })
+    const result = calculateOpenLabelScore(item, { nutrition: Number.MAX_VALUE, additives: Number.MAX_VALUE, organic: Number.MAX_VALUE })
+    expect(result.total).toBeGreaterThanOrEqual(0)
+    expect(result.total).toBeLessThanOrEqual(100)
+  }
+})

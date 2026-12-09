@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { normalizeBarcode } from '../lib/barcode'
-import { decodePhoto, startDecoder } from '../lib/scanner'
+import { decodePhoto, requestCamera, startDecoder } from '../lib/scanner'
 import type { ScanResult } from '../lib/scanner'
 
 const samples = [
@@ -24,22 +24,45 @@ export function Scan({ onScan }: { onScan: (result: ScanResult) => void }) {
   const active = useRef<AbortController | null>(null)
   const photoAttempt = useRef(0)
 
-  function stop() {
+  const attachPreview = useCallback((element: HTMLVideoElement | null) => {
+    video.current = element
+    element?.setAttribute('webkit-playsinline', 'true')
+  }, [])
+
+  const releaseCamera = useCallback(() => {
     active.current?.abort()
     active.current = null
     stream.current?.getTracks().forEach(track => track.stop())
     stream.current = null
     if (video.current) video.current.srcObject = null
+  }, [])
+
+  const stop = useCallback(() => {
+    releaseCamera()
     setCamera(false)
     setPending(false)
     setTorch(false)
-  }
+  }, [releaseCamera])
 
-  useEffect(() => () => {
-    active.current?.abort()
-    stream.current?.getTracks().forEach(track => track.stop())
-    photoAttempt.current++
-  }, [])
+  useEffect(() => {
+    function hide() {
+      if (active.current) {
+        stop()
+        setMessage('Camera stopped when you left this page.')
+      }
+    }
+    function visibility() {
+      if (document.hidden) hide()
+    }
+    window.addEventListener('pagehide', hide)
+    document.addEventListener('visibilitychange', visibility)
+    return () => {
+      window.removeEventListener('pagehide', hide)
+      document.removeEventListener('visibilitychange', visibility)
+      releaseCamera()
+      photoAttempt.current++
+    }
+  }, [releaseCamera, stop])
 
   function scan(result: ScanResult) {
     stop()
@@ -59,7 +82,7 @@ export function Scan({ onScan }: { onScan: (result: ScanResult) => void }) {
     active.current = controller
     setPending(true)
     try {
-      const media = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: direction } }, audio: false })
+      const media = await requestCamera(navigator.mediaDevices, direction, controller.signal)
       if (controller.signal.aborted || !video.current) {
         media.getTracks().forEach(track => track.stop())
         return
@@ -120,7 +143,7 @@ export function Scan({ onScan }: { onScan: (result: ScanResult) => void }) {
       <p>Point your camera at a barcode, use a photo, or enter the digits.</p></header>
     <section className="card stack" aria-label="Camera and photo scanner">
       <div className="camera" data-active={camera}>
-        <video ref={video} muted playsInline aria-label="Camera preview" />
+        <video ref={attachPreview} muted playsInline autoPlay aria-label="Camera preview" />
         {!camera && <div className="reticle" aria-hidden="true"><svg width="80" height="46" viewBox="0 0 80 46" fill="none">
           <path d="M1 13V1h13m52 0h13v12m0 20v12H66m-52 0H1V33M20 13v20m7-20v20m8-20v20m10-20v20m6-20v20m9-20v20" stroke="currentColor" strokeWidth="2" /></svg>
           <span>Camera off</span></div>}
@@ -136,9 +159,12 @@ export function Scan({ onScan }: { onScan: (result: ScanResult) => void }) {
           event.currentTarget.value = ''
         }} /></label>
       </div>
-      {pending && <p role="status">Waiting for camera permission.</p>}
-      {photoPending && <p role="status">Reading photo…</p>}
-      {message && <p className="alert" role="alert">{message}</p>}
+      <div aria-live="polite" aria-atomic="true">
+        {pending && <p role="status">Waiting for camera permission.</p>}
+        {photoPending && <p role="status">Reading photo…</p>}
+        {camera && !message && <p className="note">Camera ready. Point it at a barcode.</p>}
+        {message && <p className="alert" role={message.startsWith('Camera stopped') ? 'status' : 'alert'}>{message}</p>}
+      </div>
     </section>
     <section className="card stack">
       <form className="stack" onSubmit={submit} noValidate>

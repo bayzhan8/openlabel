@@ -49,6 +49,18 @@ export async function decodePhoto(file: File): Promise<ScanResult | undefined> {
   } finally { URL.revokeObjectURL(url) }
 }
 
+export async function requestCamera(devices: MediaDevices, direction: string, signal: AbortSignal) {
+  try {
+    return await devices.getUserMedia({
+      video: { facingMode: { ideal: direction }, width: { ideal: 1280 }, height: { ideal: 720 } },
+      audio: false,
+    })
+  } catch (error) {
+    if (signal.aborted || !error || typeof error !== 'object' || !('name' in error) || error.name !== 'OverconstrainedError') throw error
+    return devices.getUserMedia({ video: true, audio: false })
+  }
+}
+
 export async function startDecoder(video: HTMLVideoElement, stream: MediaStream, onScan: (result: ScanResult) => void, signal: AbortSignal) {
   const detector = await nativeDetector()
   let timer: ReturnType<typeof setTimeout> | undefined

@@ -3,10 +3,10 @@ import { VitePWA } from 'vite-plugin-pwa'
 import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
-  base: './',
+  base: process.env.VITE_BASE_PATH ?? '/',
   plugins: [react(), VitePWA({
     registerType: 'autoUpdate',
-    includeAssets: ['icon.svg'],
+    includeAssets: ['icon.svg', 'apple-touch-icon.png'],
     manifest: {
       name: 'OpenLabel Food Scanner',
       short_name: 'OpenLabel',
@@ -14,6 +14,8 @@ export default defineConfig({
       theme_color: '#FAFAF8',
       background_color: '#FAFAF8',
       display: 'standalone',
+      start_url: './',
+      scope: './',
       icons: [
         { src: 'icon.svg', sizes: 'any', type: 'image/svg+xml' },
         { src: 'icon-192.png', sizes: '192x192', type: 'image/png' },
@@ -22,5 +24,8 @@ export default defineConfig({
       ],
     },
   })],
-  test: { include: ['src/**/*.test.{ts,tsx}'], coverage: { include: ['src/lib/**/*.ts'] } },
+  test: {
+    include: ['src/**/*.test.{ts,tsx}'],
+    coverage: { include: ['src/lib/**/*.ts'], thresholds: { statements: 85, lines: 85 } },
+  },
 })

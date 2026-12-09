@@ -31,7 +31,7 @@ input[aria-invalid="true"] { border-color: #B91C1C; }
 textarea { resize: vertical; }
 input[type="checkbox"] { width: 1.2rem; height: 1.2rem; accent-color: var(--ink); }
 label:not(.button) { display: grid; gap: 0.3rem; font-family: var(--mono); font-size: 0.875rem; }
-label input:not([type="checkbox"]), label textarea, label select { font-size: 1rem; }
+input, textarea, select { font-size: 16px; }
 label.check-row { display: flex; align-items: center; gap: 0.65rem; min-height: 44px; }
 fieldset { padding: 0.75rem; margin: 0; min-width: 0; border: 1px solid var(--line); }
 legend { padding: 0 0.35rem; font: 0.75rem var(--mono); }
@@ -51,6 +51,7 @@ img, video { display: block; max-width: 100%; }
 .eyebrow, .badge, footer { font-size: 0.6875rem; text-transform: uppercase; letter-spacing: 0.06em; }
 .eyebrow, .note { color: var(--muted); }
 .note { font-size: 0.8125rem; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .badge { display: inline-block; border: 1px solid var(--line); padding: 0.15rem 0.35rem; font-weight: 500; max-width: 100%; overflow-wrap: anywhere; color: var(--tone, var(--ink)); }
 [data-tone="excellent"], [data-tone="none"] { --tone: #15803D; }
 [data-tone="good"] { --tone: #4D7C0F; }
@@ -66,7 +67,8 @@ img, video { display: block; max-width: 100%; }
 .wordmark { display: flex; align-items: center; gap: 0.55rem; }
 .brand-mark { display: grid; place-items: center; width: 30px; height: 30px; border: 1px solid var(--ink); }
 .site-nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); position: fixed; bottom: 0; inset-inline: 0; z-index: 5;
-  padding: 0 max(0.5rem, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(0.5rem, env(safe-area-inset-left));
+  padding-inline: max(0.5rem, env(safe-area-inset-left)) max(0.5rem, env(safe-area-inset-right));
+  padding-bottom: env(safe-area-inset-bottom);
   border-top: 1px solid var(--line); background: var(--white); }
 .site-nav button { flex-direction: column; gap: 0.1rem; min-height: 54px; border: 0; border-top: 2px solid transparent; font-size: 0.75rem; }
 .site-nav button[aria-current="page"] { border-color: var(--ink); font-weight: 600; }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { History, Search } from './components/Browse'
 import type { SearchState } from './components/Browse'
 import { Product } from './components/Product'
@@ -72,12 +72,24 @@ export default function App() {
     window.scrollTo(0, 0)
   }
 
-  function back() {
+  const back = useCallback(() => {
     ++version.current
     setAlternatives([])
     setDetail(previous.current.pop() ?? null)
     window.scrollTo(0, 0)
-  }
+  }, [])
+
+  const detailOpen = detail !== null
+  useEffect(() => {
+    if (!detailOpen) return
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.repeat) return
+      if (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable], dialog')) return
+      back()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [back, detailOpen])
 
   async function remember(product: NormalizedProduct) {
     const entry = {
@@ -162,11 +174,14 @@ export default function App() {
         </button>)}</nav>
     </div></header>
     <main className="page stack">
+      <p className="sr-only" aria-live="polite">{detail && (detail.pending ? 'Checking food databases…' :
+        detail.product ? `Product loaded: ${detail.product.name ?? 'Unnamed product'}` :
+          detail.providerErrors?.length ? 'Upstream lookup incomplete.' : 'Product not found.')}</p>
       {warning && <p className="alert" role="alert">{warning}</p>}
       {detail ? <>
         <div><button onClick={back}>Back to {previous.current.length ? 'product' : tab}</button></div>
         {detail.pending ? <section className="card stack" aria-busy="true"><h2>Looking up product</h2>
-          <p className="mono">{detail.barcode}</p><p role="status">Checking food databases…</p></section> :
+          <p className="mono">{detail.barcode}</p><p>Checking food databases…</p></section> :
           <Product key={detail.barcode} barcode={detail.barcode} product={detail.product} preferences={preferences}
             alternatives={alternatives} saved={saved.has(detail.barcode)} toggle={() => void bookmark(detail.barcode)}
             providerErrors={detail.providerErrors}

@@ -2,6 +2,8 @@
 
 OpenLabel reads food barcodes and shows nutrition, ingredients, additive citations, and the sources of the data. Use the camera, choose a photo, or type the number. You can also search by product name. If a label is missing, add or complete it on your device. No account is required.
 
+[Open OpenLabel in Safari or another browser](https://bayzhan8.github.io/openlabel/).
+
 ## How the score works
 
 OpenLabel scores food from 0 to 100. By default, nutrition is worth 60 points, additives 30, and a recognized organic certification 10. Nutrition uses the Nutri-Score 2023 raw points on a continuous scale. Distinct additives subtract 0, 6, 15, or 30 points from the additive component based on their risk tier, down to zero. Nutri-Score D or E, or a high-risk additive, caps the final score at 49. Missing required nutrition means no final score. See [SPEC.md](SPEC.md) for the thresholds, formulas, and sources. Weights can be changed in Settings; the caps still apply.
@@ -18,8 +20,8 @@ Providers and configured proxies can see the queries they receive and the reques
 
 ## Install on iPhone
 
-1. Open the hosted site in Safari over HTTPS.
-2. Open the Share menu, choose **Add to Home Screen**, then choose **Add**.
+1. Open [OpenLabel](https://bayzhan8.github.io/openlabel/) in Safari. You can use it directly without installing anything.
+2. Open the Share menu, choose **Add to Home Screen**, leave **Open as Web App** on if offered, then choose **Add**.
 3. Open OpenLabel from the home screen. Allow camera access when prompted, or use a photo or manual entry.
 
 Once loaded and installed, the app shell and saved local or cached products can open offline. New lookups and search need a connection. Export scan history from Settings if you need a copy.
@@ -33,7 +35,7 @@ npm ci
 npm run dev
 npm run typecheck
 npm run lint
-npm test
+npx vitest run --coverage
 npm run build
 npx playwright install chromium webkit
 npm run test:e2e
@@ -43,12 +45,14 @@ The camera requires localhost or HTTPS. Vitest runs scoring, database, storage, 
 
 ## Deploy as a static site
 
-Run `npm run build` and publish `dist/`. No database, functions, or server variables are needed. The build uses relative paths so it works under a repository subpath.
+Run `npm run build` and publish `dist/`. No database or functions are needed. The default base is `/`. For a subpath, set `VITE_BASE_PATH` to that path with a trailing slash at build time.
 
 - **Vercel:** Import the repository, choose Vite, and use `npm run build` with output directory `dist`.
 - **Cloudflare Pages:** Connect the repository, set the build command to `npm run build`, and set the output directory to `dist`.
-- **GitHub Pages:** In **Settings → Pages**, choose GitHub Actions. In a deployment workflow, install dependencies, build, upload `dist` with `actions/upload-pages-artifact`, and deploy it with `actions/deploy-pages`.
+- **GitHub Pages:** In **Settings → Pages**, choose GitHub Actions. The included [workflow](.github/workflows/deploy-pages.yml) builds for `/openlabel/` and deploys on pushes to `main`.
 
 These hosts offer free static hosting tiers subject to their terms. Use HTTPS so the camera and offline service worker work.
 
 OpenLabel's code is [MIT licensed](LICENSE). It is independent of Yuka and the official Nutri-Score program. Third-party data has separate terms.
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) to contribute or [SECURITY.md](SECURITY.md) to report a security issue privately.

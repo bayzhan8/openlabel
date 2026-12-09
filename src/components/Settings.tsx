@@ -25,6 +25,10 @@ export function Settings({ preferences, update, exportHistory, clearCache }: {
   return <div className="stack">
     <header><p className="eyebrow">04 / Device preferences</p><h2>Settings</h2>
       <p>These settings apply only on this device.</p></header>
+    <section className="card stack">
+      <h3>Install on iPhone (Safari)</h3>
+      <p>Open this site in Safari, tap Share, then Add to Home Screen. If Safari shows an Open as Web App option, leave it on. Tap Add.</p>
+    </section>
     <section className="card stack"><h3>Data sources</h3>
       <form className="stack" onSubmit={event => {
         event.preventDefault()
