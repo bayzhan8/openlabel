@@ -7,10 +7,12 @@ import { hyperpalatable } from '../lib/scoring/hyperpalatable'
 import { ingredientWatch } from '../lib/scoring/ingredientWatch'
 import { macroLens } from '../lib/scoring/macros'
 import { calculateOpenLabelScore } from '../lib/scoring/openlabel'
-import type { NormalizedProduct, Nutriments, RiskTier, ScanHistoryEntry, UserPreferences } from '../types/product'
+import type { NormalizedProduct, Nutriments, RiskTier, ScanHistoryEntry, ScoreGoal, UserPreferences } from '../types/product'
 import { Search } from './Browse'
 import type { SearchState } from './Browse'
 import { CopyLink } from './CopyLink'
+import { ScoreGoal as GoalSelect } from './ScoreGoal'
+import { SignalDrawer } from './SignalDrawer'
 import { formatNumber } from './shared'
 
 export interface CompareSlot {
@@ -33,11 +35,14 @@ function compareData(product: NormalizedProduct, preferences: UserPreferences) {
 }
 
 type Data = ReturnType<typeof compareData>
-type Row = { label: string; text: (data: Data) => ReactNode; rank?: (data: Data) => number | null | undefined; sameBasis?: boolean }
+type Row = {
+  label: string; text: (data: Data) => ReactNode; rank?: (data: Data) => number | null | undefined
+  sameBasis?: boolean; amount?: (data: Data) => number | undefined
+}
 
 function nutrient(label: string, key: keyof Nutriments, direction?: 1 | -1): Row {
   return {
-    label, sameBasis: true,
+    label, sameBasis: true, amount: ({ product }) => product.nutriments[key],
     text: ({ product, unit }) => {
       const n = product.nutriments[key]
       if (n === undefined) return '—'
@@ -55,23 +60,70 @@ function highestRisk(data: Data) {
 }
 
 const rows: Row[] = [
-  { label: 'OpenLabel Score', text: ({ score }) => score.total === null ? 'Not scored' : `${score.total}/100 · ${score.verdict}`, rank: ({ score }) => score.total },
   { label: 'Nutri-Score', text: ({ score }) => score.nutriScore ? `${score.nutriScore.grade} · Raw ${score.nutriScore.raw}` : '—',
     rank: ({ score }) => score.nutriScore && -score.nutriScore.grade.charCodeAt(0) },
   { label: 'NOVA Processing', text: ({ score }) => score.processing ? `${score.processing.group}${score.processing.estimated ? ' (estimated)' : ''}` : '—',
     rank: ({ score }) => score.processing && -score.processing.group },
-  nutrient('Energy', 'energyKj'), nutrient('Sugars', 'sugars', -1), nutrient('Saturated Fat', 'saturatedFat', -1),
-  nutrient('Salt', 'salt', -1), nutrient('Fiber', 'fiber', 1), nutrient('Protein', 'protein', 1),
+  nutrient('Sugars', 'sugars', -1), nutrient('Sat. fat', 'saturatedFat', -1), nutrient('Protein', 'protein', 1),
+  nutrient('Salt', 'salt', -1), nutrient('Fiber', 'fiber', 1), nutrient('Energy', 'energyKj'),
   { label: 'Protein Density', text: ({ macros }) => macros.proteinPer100Kcal === undefined ? '—' : `${formatNumber(macros.proteinPer100Kcal)} g / 100 kcal`,
-    rank: ({ macros }) => macros.proteinPer100Kcal },
+    rank: ({ macros }) => macros.proteinPer100Kcal, amount: ({ macros }) => macros.proteinPer100Kcal },
   { label: 'Additives', text: data => `${data.score.additives.length} · ${data.score.additives.length ? highestRisk(data) : 'none detected'}${data.score.hasIngredientEvidence ? '' : ' (limited data)'}`,
     rank: data => data.score.hasIngredientEvidence ? -risk[highestRisk(data)] - data.score.additives.length / (1 + data.score.additives.length) : null },
-  { label: 'Ingredient Watch', text: ({ watch }) => {
-    const direct = watch.flags.filter(flag => flag.category === 'direct').length
-    return `${direct} listed · ${watch.flags.length - direct} check source${watch.ingredientTextMissing ? ' · No ingredient text' : ''}`
-  } },
   { label: 'Organic', text: ({ product }) => product.organicVerified ? 'Yes' : 'No', rank: ({ product }) => Number(!!product.organicVerified) },
 ]
+
+const watchRow: Row = { label: 'Ingredient Watch', text: ({ watch }) => {
+  const direct = watch.flags.filter(flag => flag.category === 'direct').length
+  return `${direct} listed · ${watch.flags.length - direct} check source${watch.ingredientTextMissing ? ' · No ingredient text' : ''}`
+} }
+
+function Metric({ row, data }: { row: Row; data: (Data | undefined)[] }) {
+  const [a, b] = data
+  const comparable = a && b && (!row.sameBasis || a.unit === b.unit)
+  const left = comparable ? row.rank?.(a) : null
+  const right = comparable ? row.rank?.(b) : null
+  const winner = left == null || right == null || left === right ? -1 : left > right ? 0 : 1
+  const amounts = data.map(value => comparable && value ? row.amount?.(value) : undefined)
+  const showBars = amounts.every(value => value !== undefined && Number.isFinite(value) && value >= 0)
+  const max = Math.max(0, ...amounts.map(value => value ?? 0))
+  return <div className="compare-metric" role="group" aria-label={row.label}>
+    <div className="metric-values mono">
+      <span className={winner === 0 ? 'win-txt' : undefined}><span className="sr-only">Product A: </span>{a ? row.text(a) : '—'}</span>
+      <span className="metric-label">{row.label}</span>
+      <span className={winner === 1 ? 'win-txt' : undefined}><span className="sr-only">Product B: </span>{b ? row.text(b) : '—'}</span>
+    </div>
+    {showBars && <div className="dual-bars" aria-hidden="true">{amounts.map((amount, index) =>
+      <div key={labels[index]}><span className={winner === index ? 'win-bar' : undefined}
+        style={{ width: `${max ? (amount ?? 0) / max * 100 : 0}%` }} /></div>)}</div>}
+  </div>
+}
+
+function CompareCard({ slot, label, score, delta, open, change }: {
+  slot: CompareSlot; label: typeof labels[number]; score?: Data['score']; delta?: number; open: () => void; change: () => void
+}) {
+  const { barcode, product, pending, failed } = slot
+  const [imageFailed, setImageFailed] = useState(false)
+  return <section className="card compare-card" aria-label={`Product ${label}`}>
+    <p className="eyebrow">Product {label}</p>
+    <div className="compare-card-top">
+      {product?.imageUrl && !imageFailed ? <img src={product.imageUrl} alt="" referrerPolicy="no-referrer" onError={() => setImageFailed(true)} /> :
+        <span className="compare-placeholder" aria-hidden="true">▤</span>}
+      <div>
+        {product ? <button className="compare-product" title={product.name} onClick={open}><span>{product.name ?? 'Unnamed product'}</span></button> :
+          <p role={pending ? 'status' : undefined}>{pending ? 'Looking up…' : barcode ? failed ? 'Lookup incomplete' : 'Product not found' : 'Not selected'}</p>}
+        {product?.brand && <p className="note">{product.brand}</p>}
+      </div>
+    </div>
+    {barcode && <p className="note mono">{barcode}</p>}
+    <div className="compare-score mono" data-tone={score?.verdict?.toLowerCase()}>
+      <strong aria-label="OpenLabel score">{score?.total ?? '—'}</strong><span className="note">/ 100</span>
+      {delta !== undefined && <span className="badge" data-tone="good">+{delta}</span>}
+    </div>
+    {score?.verdict && <p className="note">{score.verdict}</p>}
+    <button className="change-product" aria-label={`Change product ${label}`} onClick={change}>Change</button>
+  </section>
+}
 
 const exposureRows: Row[] = [
   { label: 'Hyper-palatable', text: ({ product }) => ({ yes: 'Yes', no: 'No', unknown: 'Unknown' })[hyperpalatable(product).status] },
@@ -122,50 +174,53 @@ function Picker({ slot, entries, search, preferences, pick, cancel }: {
   </section>
 }
 
-export function Compare({ slots, preferences, entries, search, open, swap, pick }: {
+export function Compare({ slots, preferences, entries, search, open, swap, pick, back, updateGoal }: {
   slots: [CompareSlot, CompareSlot]; preferences: UserPreferences; entries: ScanHistoryEntry[];
   search: (term: string) => Promise<NormalizedProduct[]>; open: (barcode: string) => void;
   swap: () => void; pick: (index: Index, barcode: string, seed?: NormalizedProduct) => void
+  back: () => void; updateGoal: (goal: ScoreGoal) => void
 }) {
   const [editing, setEditing] = useState<Index | null | undefined>(undefined)
+  const [swapped, setSwapped] = useState(false)
   const active = editing === undefined ? !slots[0].barcode ? 0 : !slots[1].barcode ? 1 : null : editing
   const data = slots.map(({ product }) => product ? compareData(product, preferences) : undefined)
-  const [a, b] = data
-  const visibleRows = preferences.showExposureNotes === false ? rows : [...rows, ...exposureRows]
-  return <div className="stack">
-    <header className="card stack"><h2>Aisle Compare</h2>
-      <p>Scoring goal: {goalNames[preferences.goal ?? 'general']}</p>
-      <div className="actions"><button disabled={!slots[0].barcode && !slots[1].barcode}
-        onClick={() => { setEditing(undefined); swap() }}>Swap</button><CopyLink /></div>
+  const [left, right] = data.map(value => value?.score.total)
+  const delta = left == null || right == null ? 0 : left - right
+  const goal = preferences.goal ?? 'general'
+  const exposure = preferences.showExposureNotes !== false
+  const watch = preferences.showIngredientWatch !== false
+  const slotCard = (index: Index) => <CompareCard key={slots[index].barcode} slot={slots[index]} label={labels[index]}
+    score={data[index]?.score} delta={index === 0 && delta > 0 ? delta : index === 1 && delta < 0 ? -delta : undefined}
+    open={() => { if (slots[index].barcode) open(slots[index].barcode) }} change={() => setEditing(index)} />
+  return <div className="stack compare-ledger">
+    <header className="stack compact">
+      <div className="compare-toolbar">
+        <button onClick={back}>← Back</button>
+        <GoalSelect goal={goal} update={updateGoal} />
+        <CopyLink />
+      </div>
+      <h2>Aisle Compare</h2>
+      <p className="note">Scoring goal: {goalNames[goal]}</p>
     </header>
+    <div className="compare-split">
+      {slotCard(0)}
+      <button className="compare-swap" aria-label="Swap" disabled={!slots[0].barcode && !slots[1].barcode}
+        onClick={() => { setSwapped(!swapped); setEditing(undefined); swap() }}><span aria-hidden="true" data-swapped={swapped}>⇄</span></button>
+      {slotCard(1)}
+    </div>
     {active !== null && <Picker key={active} slot={active} entries={entries} search={search} preferences={preferences}
       cancel={() => setEditing(null)} pick={(barcode, seed) => { setEditing(undefined); pick(active, barcode, seed) }} />}
-    <table className="compare-table">
-      <caption className="sr-only">Products side by side</caption>
-      <thead><tr><th scope="col">Measure</th>{labels.map((label, index) => {
-        const { barcode, product, pending, failed } = slots[index]
-        return <th scope="col" key={label}><div className="stack compact">
-          <span className="mono">Product {label}</span>
-          {product ? <><button className="compare-product" title={product.name} onClick={() => open(barcode!)}><span>{product.name ?? 'Unnamed product'}</span></button>
-            {product.brand && <span>{product.brand}</span>}</> :
-            <span role={pending ? 'status' : undefined}>{pending ? 'Looking up…' : barcode ? failed ? 'Lookup incomplete' : 'Product not found' : 'Not selected'}</span>}
-          {barcode && <span className="mono">{barcode}</span>}
-          <button aria-label={`Change product ${label}`} onClick={() => setEditing(index === 0 ? 0 : 1)}>Change</button>
-        </div></th>
-      })}</tr></thead>
-      <tbody>{visibleRows.map(row => {
-        const comparable = a && b && (!row.sameBasis || a.unit === b.unit)
-        const left = comparable ? row.rank?.(a) : null
-        const right = comparable ? row.rank?.(b) : null
-        const winner = left == null || right == null || left === right ? -1 : left > right ? 0 : 1
-        return <tr key={row.label}><th scope="row">{row.label}</th>{data.map((value, index) => <td key={labels[index]}>
-          <span className={winner === index ? 'compare-better' : undefined}>{value ? row.text(value) : '—'}
-            {winner === index && row.label === 'OpenLabel Score' && left != null && right != null && ` (+${Math.abs(left - right)})`}
-          </span>
-        </td>)}</tr>
-      })}</tbody>
-    </table>
-    {preferences.showExposureNotes !== false && <p className="note">Category guidance is not a test of either product. Exposure notes do not affect the score.</p>}
+    <section className="card compare-metrics" aria-label="Head-to-head metrics">
+      {rows.map(row => <Metric key={row.label} row={row} data={data} />)}
+    </section>
+    {(exposure || watch) && <section className="card signals" aria-label="Additional comparison">
+      <SignalDrawer title="Exposure, packaging & watch" summary={[exposure && 'Palatability · Materials · Category guidance',
+        watch && 'Ingredient flags'].filter(Boolean).join(' · ')} tone="moderate">
+        {exposure && exposureRows.map(row => <Metric key={row.label} row={row} data={data} />)}
+        {watch && <Metric row={watchRow} data={data} />}
+        {exposure && <p className="note">Category guidance is not a test of either product. Exposure notes do not affect the score.</p>}
+      </SignalDrawer>
+    </section>}
     <p className="note">Green marks differences where a direction is shown, not a dietary or safety recommendation. Nutrition amounts are only highlighted against the same units. Organic means verified by the listed data.</p>
   </div>
 }

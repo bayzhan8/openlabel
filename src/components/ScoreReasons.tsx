@@ -71,8 +71,8 @@ export function ScoreReasons({ product, score }: { product: NormalizedProduct; s
     <h3 id="score-reasons-heading">Why this score</h3>
     <p className="note">These are comparison factors, not predictions about what an individual food will do to your health.</p>
     {!score.processing && <p className="note">Processing is unavailable, so it does not contribute to the score.</p>}
-    {reasons.length ? <ul>{reasons.map(([reason, evidence, link]) => <li key={reason}>
-      {reason} <a href={link} target="_blank" rel="noreferrer">{evidence}</a>
+    {reasons.length ? <ul className="item-list evidence-list">{reasons.map(([reason, evidence, link]) => <li key={reason}>
+      <p>{reason}</p><a className="badge" href={link} target="_blank" rel="noreferrer">{evidence}</a>
     </li>)}</ul> : <p>Not enough information to explain a score.</p>}
   </section>
 }

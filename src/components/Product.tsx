@@ -1,7 +1,10 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { additiveSpans } from '../lib/scoring/additives'
+import { categoryExposure } from '../lib/scoring/exposure'
 import { goalNames } from '../lib/scoring/goals'
+import { hyperpalatable } from '../lib/scoring/hyperpalatable'
+import { ingredientWatch } from '../lib/scoring/ingredientWatch'
 import { macroLens, perServing } from '../lib/scoring/macros'
 import { calculateOpenLabelScore, scoreComponents } from '../lib/scoring/openlabel'
 import { matchingFlags } from '../lib/preferences'
@@ -12,8 +15,9 @@ import { ProductForm } from './ProductForm'
 import { IngredientWatch } from './IngredientWatch'
 import { ExposureNotes } from './ExposureNotes'
 import { CopyLink } from './CopyLink'
-import { ScoreGoal } from './ScoreGoal'
+import { GoalStrip } from './ScoreGoal'
 import { ScoreReasons } from './ScoreReasons'
+import { SignalDrawer } from './SignalDrawer'
 import { ScoreBadge, SourcePills, categoryNames, formatNumber, providerNames, readable } from './shared'
 
 const levels: Record<RiskTier, number> = { high: 0, moderate: 1, limited: 2, none: 3 }
@@ -33,25 +37,28 @@ function citationName(url: string) {
   return 'Source'
 }
 
-export function ScoreCard({ score, updateGoal }: { score: ScoreBreakdown; updateGoal?: (goal: Goal) => void }) {
+const pillars = { nutrition: 'Nutr', processing: 'Proc', additives: 'Add', organic: 'Org' }
+const matchNames = { 'fat-sugars': 'fat + sugar', 'fat-sodium': 'fat + sodium', 'carbs-sodium': 'carbs + sodium' }
+
+export function ScoreCard({ score }: { score: ScoreBreakdown }) {
   const reasons = score.capReasons.map(reason => reason === 'high-risk-additive' ? 'a high-risk additive' :
     reason === 'nutri-score' ? `Nutri-Score ${score.nutriScore?.grade}` : 'processed meat')
   return <section className="card stack" aria-labelledby="score-heading">
-    <h3 id="score-heading">OpenLabel score</h3>
-    {updateGoal ? <div className="actions"><ScoreGoal goal={score.goal} update={updateGoal} /></div> : <p>Scoring goal: {goalNames[score.goal]}</p>}
+    <div className="ledger-heading"><h3 id="score-heading">OpenLabel score</h3><p className="note mono">{goalNames[score.goal]}</p></div>
     <div className="score-head" data-tone={score.verdict?.toLowerCase()}>
       <div><strong className="score-value">{score.total ?? '—'}</strong><span className="mono"> / 100</span></div>
       <span className="badge">{score.verdict ?? 'Not scored'}</span>
     </div>
     <div className="score-meter" aria-hidden="true" data-tone={score.verdict?.toLowerCase()}>
-      {Array.from({ length: 20 }, (_, index) => <span key={index} data-filled={index * 5 < (score.total ?? 0)} />)}
+      {Array.from({ length: 20 }, (_, index) => <span key={index} style={{ transitionDelay: `${index * 9}ms` }}
+        data-filled={index * 5 < (score.total ?? 0)} />)}
     </div>
     {score.total === null && <p>Not enough nutrition data to calculate a score.</p>}
     {score.capped && score.total !== null && <p className="alert">Score capped at 49/100 because of {reasons.join(' and ')}.</p>}
     {!score.hasIngredientEvidence && <p>No ingredient data. Additive points are provisional.</p>}
     <dl className="score-breakdown">
       {scoreComponents.map(key => <div key={key}>
-        <dt>{key}</dt><dd>{key === 'processing' && !score.processing ? 'Unavailable' :
+        <dt><span aria-hidden="true">{pillars[key]}</span><span className="sr-only">{key}</span></dt><dd>{key === 'processing' && !score.processing ? 'Unavailable' :
           `${score.weighted[key] === null ? '—' : formatNumber(score.weighted[key])} / ${formatNumber(score.maximums[key])}`}</dd>
         {key === 'processing' && score.processing && <dd className="note">NOVA {score.processing.group}{score.processing.estimated ? ' (estimated)' : ''}</dd>}
       </div>)}
@@ -73,7 +80,7 @@ function assess(value: number, low: number, high: number) {
 }
 function MacroLens({ product, unit, processing }: { product: NormalizedProduct; unit: string; processing: ScoreBreakdown['processing'] }) {
   const lens = macroLens(product)
-  return <section className="stack compact" aria-labelledby="macro-heading">
+  return <section className="macro-strip stack compact" aria-labelledby="macro-heading">
     <h4 id="macro-heading">Macro Lens</h4>
     <dl className="metadata">
       <div><dt>Protein / 100 kcal</dt><dd>{lens.proteinPer100Kcal === undefined ? 'Not available' :
@@ -177,7 +184,25 @@ export function Product({ barcode, product, preferences, alternatives, saved, to
   const allergens = [...new Set(product.allergens?.map(readable).filter(Boolean))]
   const ingredients = ` ${ingredientWords(product.ingredientsText ?? '')} `
   const incomplete = allergens.some(allergen => !ingredients.includes(` ${ingredientWords(allergen)} `))
-  return <div className="stack">
+  const watchEnabled = preferences.showIngredientWatch !== false
+  const watch = watchEnabled ? ingredientWatch(product) : null
+  const direct = watch?.flags.filter(flag => flag.category === 'direct').length ?? 0
+  const uncertain = (watch?.flags.length ?? 0) - direct
+  const exposureEnabled = preferences.showExposureNotes !== false
+  const palatability = exposureEnabled ? hyperpalatable(product) : null
+  const exposureSummary = palatability && [
+    palatability.status === 'yes' ? `Hyperpalatable (${palatability.matches.map(match => matchNames[match.id]).join(', ')})` :
+      palatability.status === 'no' ? 'No hyperpalatable match' : 'Palatability unknown',
+    ...categoryExposure(product).map(note => note.summary),
+    product.packagingMaterials?.join(', ') || 'Packaging unavailable',
+  ].join(' · ')
+  const highest = score.additives.reduce<RiskTier>((tier, item) => levels[item.risk] < levels[tier] ? item.risk : tier, 'none')
+  const whySummary = [
+    score.capReasons.includes('processed-meat') ? 'Processed meat cap' : score.capped ? 'Score cap applied' : null,
+    score.nutriScore && `Nutri-Score ${score.nutriScore.grade}`,
+    score.processing ? `NOVA ${score.processing.group}${score.processing.estimated ? ' estimated' : ''}` : 'Processing unavailable',
+  ].filter(Boolean).join(' · ')
+  return <div className="stack ledger-product">
     <header className="card product-header">
       {product.imageUrl && !imageFailed ? <img src={product.imageUrl} alt="" referrerPolicy="no-referrer" onError={() => setImageFailed(true)} /> :
         <div className="product-placeholder" aria-hidden="true"><svg viewBox="0 0 48 48" width="48" height="48" fill="none">
@@ -188,7 +213,7 @@ export function Product({ barcode, product, preferences, alternatives, saved, to
         <p className="mono">{barcode}</p><SourcePills product={product} />
       </div>
       <div className="actions product-actions">
-        <button onClick={() => compare()}>Compare</button>
+        <button className="primary" onClick={() => compare()}>Compare</button>
         <CopyLink />
         <button aria-pressed={saved} onClick={toggle}>{saved ? 'Remove bookmark' : 'Bookmark'}</button>
         <button onClick={refresh}>Refresh</button>
@@ -198,31 +223,56 @@ export function Product({ barcode, product, preferences, alternatives, saved, to
       <strong>Ingredient alerts: {alerts.map(flag => flag.name).join(', ')}</strong>
       <p>Matches your preferences. Check the package before eating.</p>
     </section>}
-    <ScoreCard score={score} updateGoal={updateGoal} />
-    <ScoreReasons product={product} score={score} />
-    <Nutrition product={product} score={score} preferences={preferences} />
-    <Additives items={score.additives} />
-    {preferences.showIngredientWatch !== false && <IngredientWatch product={product} />}
-    {preferences.showExposureNotes !== false && <ExposureNotes product={product} />}
-    <section className="card stack" aria-labelledby="ingredients-heading">
-      <h3 id="ingredients-heading">Ingredients and metadata</h3>
-      {allergens.length > 0 && <p><strong>Tagged allergens:</strong> {allergens.join(', ')}</p>}
-      {product.ingredientsText ? <IngredientText text={product.ingredientsText} additives={score.additives} /> : <p>No ingredient list available.</p>}
-      {incomplete && <p className="note">Upstream ingredient text may be incomplete; allergen tags are also shown above.</p>}
-      <dl className="metadata">
-        <div><dt>NOVA group</dt><dd>{score.processing ? `${score.processing.group} · ${nova[score.processing.group]}${score.processing.estimated ? ' (estimated)' : ''}` : 'Unavailable'}</dd></div>
-        <div><dt>Organic certification</dt><dd>{product.organicLabels?.map(readable).join(', ') || (product.organicVerified ? 'Reported on the package' : 'Not verified')}</dd></div>
-      </dl>
+    {updateGoal && <GoalStrip goal={score.goal} update={updateGoal} />}
+    <ScoreCard score={score} />
+    <section className="card signals" aria-labelledby="signals-heading">
+      <h3 id="signals-heading">Scannable signals</h3>
+      <SignalDrawer title="Why this score" summary={whySummary} badge={score.capped ? 'Capped' : 'Evidence'}
+        tone={score.capped ? 'moderate' : undefined}>
+        <ScoreReasons product={product} score={score} />
+      </SignalDrawer>
+      {exposureEnabled && <SignalDrawer title="Exposure & palatability" summary={exposureSummary ?? ''} badge="Unscored"
+        tone={palatability?.status === 'yes' ? 'moderate' : undefined}>
+        <ExposureNotes product={product} />
+      </SignalDrawer>}
+      {(watchEnabled || alerts.length > 0 || allergens.length > 0) && <SignalDrawer title="Ingredient watch & allergens"
+        summary={[
+          watch && (watch.flags.length ? `${direct} listed · ${uncertain} check source` :
+            watch.ingredientTextMissing ? 'Ingredient list unavailable' : 'No watched ingredients in listed text'),
+          allergens.length > 0 && `Contains ${allergens.join(', ')}`,
+          !allergens.length && alerts.length > 0 && alerts.map(flag => flag.name).join(', '),
+        ].filter(Boolean).join(' · ')} badge={alerts.length ? 'Alert' : undefined} tone={alerts.length ? 'high' : uncertain ? 'moderate' : undefined}>
+        {watchEnabled && <IngredientWatch product={product} />}
+        {allergens.length > 0 && <p><strong>Tagged allergens:</strong> {allergens.join(', ')}</p>}
+        {!allergens.length && alerts.length > 0 && <p><strong>Ingredient alerts:</strong> {alerts.map(flag => flag.name).join(', ')}</p>}
+      </SignalDrawer>}
+      <SignalDrawer title="Additives" summary={score.additives.length ? `${score.additives.length} detected · ${highest} concern` : 'None detected in available data'}
+        badge={score.additives.length ? highest : undefined} tone={highest}>
+        <Additives items={score.additives} />
+      </SignalDrawer>
+      <SignalDrawer title="Ingredients" summary={product.ingredientsText ?
+        product.ingredientsText.length > 100 ? `${product.ingredientsText.slice(0, 100).trimEnd()}…` : product.ingredientsText : 'No ingredient list available'}>
+        <section className="stack compact" aria-labelledby="ingredients-heading">
+          <h4 id="ingredients-heading">Ingredients and metadata</h4>
+          {product.ingredientsText ? <IngredientText text={product.ingredientsText} additives={score.additives} /> : <p>No ingredient list available.</p>}
+          {incomplete && <p className="note">Upstream ingredient text may be incomplete. Check the tagged allergens and the package.</p>}
+          <dl className="metadata">
+            <div><dt>NOVA group</dt><dd>{score.processing ? `${score.processing.group} · ${nova[score.processing.group]}${score.processing.estimated ? ' (estimated)' : ''}` : 'Unavailable'}</dd></div>
+            <div><dt>Organic certification</dt><dd>{product.organicLabels?.map(readable).join(', ') || (product.organicVerified ? 'Reported on the package' : 'Not verified')}</dd></div>
+          </dl>
+        </section>
+      </SignalDrawer>
     </section>
+    <Nutrition product={product} score={score} preferences={preferences} />
     {alternatives.length > 0 && <section className="card stack" aria-labelledby="alternatives-heading">
       <h3 id="alternatives-heading">Better alternatives</h3>
       <p>Higher-scoring products in the same category.</p>
-      <ul className="item-list">{alternatives.map(({ product: item, delta }) => <li key={item.barcode} className="card stack compact">
+      <ul className="item-list alternative-list">{alternatives.map(({ product: item, delta }) => <li key={item.barcode} className="stack compact">
         <strong>{item.name}</strong>
-        <div className="badges"><ScoreBadge score={calculateOpenLabelScore(item, preferences.weights, preferences.goal)} /><span className="mono">+{delta} pts</span></div>
+        <div className="badges"><ScoreBadge score={calculateOpenLabelScore(item, preferences.weights, preferences.goal)} /><span className="badge" data-tone="good">+{delta} pts</span></div>
         <div className="actions">
           <button aria-label={`Inspect ${item.name}`} onClick={() => open(item)}>Inspect</button>
-          <button aria-label={`Compare with ${item.name}`} onClick={() => compare(item)}>Compare</button>
+          <button className="primary" aria-label={`Compare with ${item.name}`} onClick={() => compare(item)}>Compare</button>
         </div>
       </li>)}</ul>
     </section>}

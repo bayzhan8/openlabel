@@ -245,8 +245,9 @@ export default function App() {
         detail.product ? `Product loaded: ${detail.product.name ?? 'Unnamed product'}` :
           detail.providerErrors?.length ? 'Upstream lookup incomplete.' : 'Product not found.')}</p>
       {warning && <p className="alert" role="alert">{warning}</p>}
-      {routed && <div><button onClick={back}>Back to {backTo ?? tab}</button></div>}
+      {route.kind === 'product' && <div><button onClick={back}>Back to {backTo ?? tab}</button></div>}
       {route.kind === 'compare' ? <Compare slots={slots} preferences={preferences} entries={entries}
+        back={back} updateGoal={goal => void updatePreferences({ ...preferences, goal })}
         search={lookup.search} open={barcode => open({ value: barcode }, { record: false })}
         swap={() => compare([route.barcodes[1], route.barcodes[0]])}
         pick={(index, barcode, seed) => {

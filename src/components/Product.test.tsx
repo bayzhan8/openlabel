@@ -20,8 +20,14 @@ it('shows the cap, allergen tags, raw ingredient matches, metadata and citations
     alternatives={[]} saved={false} {...handlers} />)
   expect(screen.getByRole('alert')).toHaveTextContent('Milk, Sesame')
   expect(screen.getByText(/Score capped at 49\/100/)).toBeInTheDocument()
+  const ingredients = screen.getByRole('button', { name: 'Ingredients' })
+  expect(ingredients).toHaveAttribute('aria-expanded', 'false')
+  expect(screen.queryByRole('region', { name: 'Ingredients and metadata' })).not.toBeInTheDocument()
+  fireEvent.click(ingredients)
+  expect(ingredients).toHaveAttribute('aria-expanded', 'true')
   expect(screen.getByText(/Ultra-processed foods/)).toBeInTheDocument()
   expect(within(screen.getByRole('region', { name: 'Ingredients and metadata' })).getByText('sodium nitrite').tagName).toBe('MARK')
+  fireEvent.click(screen.getByRole('button', { name: 'Additives' }))
   fireEvent.click(within(screen.getByRole('region', { name: /Additives/ })).getByText('Sodium nitrite', { exact: true }))
   expect(screen.getByText('Detected by taxonomy and ingredient text.')).toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'IARC' })).toHaveAttribute('href', expect.stringContaining('iarc.who.int'))
@@ -32,11 +38,13 @@ it.each([
   ['Oats, sesameseed', true],
   [undefined, true],
 ] as const)('always displays allergen tags independently of preferences for ingredient text %s', (ingredientsText, incomplete) => {
-  render(<Product barcode={product.barcode} product={{ ...product, ingredientsText }} preferences={{}}
+  render(<Product barcode={product.barcode} product={{ ...product, ingredientsText }} preferences={{ showIngredientWatch: false }}
     alternatives={[]} saved={false} {...handlers} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Ingredient watch & allergens' }))
+  expect(screen.getByText('Tagged allergens:').parentElement).toHaveTextContent('Tagged allergens: sesame')
+  fireEvent.click(screen.getByRole('button', { name: 'Ingredients' }))
   const ingredients = within(screen.getByRole('region', { name: 'Ingredients and metadata' }))
-  expect(ingredients.getByText('Tagged allergens:').parentElement).toHaveTextContent('Tagged allergens: sesame')
-  expect(Boolean(ingredients.queryByText('Upstream ingredient text may be incomplete; allergen tags are also shown above.'))).toBe(incomplete)
+  expect(Boolean(ingredients.queryByText(/Upstream ingredient text may be incomplete/))).toBe(incomplete)
 })
 
 it('allows completing a product without nutrition and keeps missing values out of storage', async () => {
