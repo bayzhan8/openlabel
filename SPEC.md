@@ -84,6 +84,23 @@ Default to per 100 g (100 mL for drinks). A positive numeric serving quantity en
 
 Macro Lens is on by default and can be hidden in Settings. Calculate protein density as grams of protein per 100 kcal, and estimate the percentage of calories from protein at 4 kcal per gram. With zero or missing calories or missing protein, report these as unavailable. Use “High protein density” at 10 g/100 kcal and “Good protein” at 5 g/100 kcal. Show the reported NOVA group and flag sugar at 15 g/100 g for solids and 7.5 g/100 mL for beverages. These notes do not affect scoring.
 
+## Exposure notes
+Product Detail shows Exposure Notes by default. Settings can hide the panel; Aisle Compare always shows informational Packaging and Hyperpalatable rows, without better-value highlighting. Neither finding changes an OpenLabel score, score cap, or alternative ranking.
+
+Request Open Food Facts `packaging_materials_tags`, `packagings`, and `packaging_tags`. Normalize recognizable materials across all three, deduplicate them, and distinguish metal cans and cartons when the shape or material supports it. Do not infer plastic or glass from a bottle or jar shape alone. Attribute materials to the source; they are not verified, and unrecognized or absent data is unavailable. Cite [EFSA food-contact materials](https://www.efsa.europa.eu/en/topics/topic/food-contact-materials) and [FDA can-lining information](https://www.fda.gov/food/food-packaging-other-substances-come-contact-food-information-consumers/bisphenol-bpa-use-food-contact-application). A material is not a measurement of chemical migration or the composition of a lining.
+
+Use category tags, name, and ingredient text to identify rice and rice products (including infant rice cereal; not licorice, rice vinegar, or rice-derived additives alone), fish (including tuna, swordfish, king mackerel, shark, and tilefish), and dark chocolate or cocoa solids/powder (not cocoa butter or white chocolate alone). Cite [FDA arsenic guidance](https://www.fda.gov/food/environmental-contaminants-food/arsenic-food), [FDA/EPA fish advice](https://www.epa.gov/mercury/guidelines-eating-fish-contain-mercury), and [FDA’s lead in foods page](https://www.fda.gov/food/environmental-contaminants-food/lead-food-and-foodwares), which links to lead and cadmium research on cocoa and chocolate. Every note says it is category-level guidance, not a test of the specific product; no match is not a safety guarantee.
+
+For solid foods, apply the [Fazzino, Rohde & Sullivan (2019) research definition](https://hdl.handle.net/1808/29721) (DOI `10.1002/oby.22639`):
+
+| Combination | Cutoffs |
+| --- | --- |
+| Fat + simple sugars | Fat >20% of kcal and total sugars >20% of kcal |
+| Fat + sodium | Fat >25% of kcal and sodium ≥0.30% by weight |
+| Carbohydrates + sodium | Carbohydrates excluding sugars and fiber >40% of kcal and sodium ≥0.20% by weight |
+
+Use 9 kcal/g for fat, 4 kcal/g for sugars/carbohydrates, and sodium = salt ÷ 2.5. Prefer directly reported carbohydrates excluding fiber (OFF and EU-style OCR); otherwise subtract fiber from total carbohydrates (USDA and US-style OCR). Subtract total sugars in either case. Existing `totalFat` is reused. A verified match is Yes even if another combination is unavailable; No requires all combinations to be computable and none to match. Show Unknown for incomplete data with no match, nonpositive energy, or liquids (including drinks, water, and infant formula), which the paper excluded. Show inputs for each matched combination. This is not an addiction test; food addiction remains an active research question.
+
 ## Label-photo OCR
 Missing and incomplete product forms accept an image of a nutrition or ingredient label. OCR loads on demand, uses the bundled English Tesseract model in a browser worker, and downscales the longest edge to 1,800 pixels before recognition. No photo or recognized text is sent to a server. The worker is terminated after the job; raw recognition is available for review and is not stored in the local record.
 
