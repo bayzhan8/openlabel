@@ -8,6 +8,8 @@ import { categoryNames } from './shared'
 const fields: [keyof Nutriments, string, string][] = [
   ['energyKj', 'Energy (kJ)', '10000'], ['sugars', 'Sugars (g)', '100'],
   ['saturatedFat', 'Saturated fat (g)', '100'], ['totalFat', 'Total fat (g)', '100'],
+  ['totalCarbohydrates', 'Total carbohydrates including fiber (g)', '100'],
+  ['carbohydrates', 'Carbohydrates excluding fiber (g)', '100'],
   ['salt', 'Salt (g)', '100'], ['fiber', 'Fiber (g)', '100'], ['protein', 'Protein (g)', '100'],
   ['fvlPercent', 'Fruit, vegetables and legumes (%)', '100'],
 ]

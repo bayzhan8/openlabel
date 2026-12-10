@@ -10,6 +10,7 @@ import type { ProviderError } from '../lib/db/waterfall'
 import type { AdditiveMatch, NormalizedProduct, NutritionBasis, Nutriments, NutriGrade, RiskTier, ScoreBreakdown, ScoreGoal as Goal, UserPreferences } from '../types/product'
 import { ProductForm } from './ProductForm'
 import { IngredientWatch } from './IngredientWatch'
+import { ExposureNotes } from './ExposureNotes'
 import { CopyLink } from './CopyLink'
 import { ScoreGoal } from './ScoreGoal'
 import { ScoreReasons } from './ScoreReasons'
@@ -202,6 +203,7 @@ export function Product({ barcode, product, preferences, alternatives, saved, to
     <Nutrition product={product} score={score} preferences={preferences} />
     <Additives items={score.additives} />
     {preferences.showIngredientWatch !== false && <IngredientWatch product={product} />}
+    {preferences.showExposureNotes !== false && <ExposureNotes product={product} />}
     <section className="card stack" aria-labelledby="ingredients-heading">
       <h3 id="ingredients-heading">Ingredients and metadata</h3>
       {allergens.length > 0 && <p><strong>Tagged allergens:</strong> {allergens.join(', ')}</p>}

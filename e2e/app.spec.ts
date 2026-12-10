@@ -17,6 +17,43 @@ const facts = {
   serving_size: '30 g', serving_quantity: 30,
 }
 const alternate = { code: alternative, product_name: 'Plain whole oats', ingredients_text: 'Whole oats', nutriments: nutrition }
+
+test('shows informational exposure findings, compare rows and a persistent display setting at 390 px', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const product = {
+    ...facts, product_name: 'Chocolate rice cereal', ingredients_text: 'Rice, sugar, cocoa powder',
+    packaging_materials_tags: ['en:plastic'],
+    packagings: [{ shape: 'en:brick' }],
+    nutriments: { ...nutrition, fat_100g: 12, sugars_100g: 24, carbohydrates_100g: 60 },
+  }
+  await mockProviders(page, product, `./?barcode=${main}`)
+  const panel = page.getByRole('region', { name: 'Exposure Notes' })
+  await expect(panel.getByText('Not counted in the OpenLabel score.', { exact: false })).toBeVisible()
+  await expect(panel.getByText('Plastic', { exact: true })).toBeVisible()
+  await expect(panel.getByText('Carton', { exact: true })).toBeVisible()
+  await expect(panel.getByText('Inorganic arsenic', { exact: true })).toBeVisible()
+  await expect(panel.getByText('Lead and cadmium', { exact: true })).toBeVisible()
+  await expect(panel.getByText('Category-level guidance, not a test of this product.', { exact: true })).toHaveCount(2)
+  await expect(panel.getByText(/Fat \+ simple sugars:.*25\.9/)).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
+
+  await page.goto(`./?compare=${main},${alternative}`)
+  await expect(page.getByRole('row', { name: 'Hyperpalatable Yes Unknown' })).toBeVisible()
+  await expect(page.getByRole('row', { name: 'Packaging Plastic, Carton Unavailable' })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
+
+  await tab(page, 'Settings')
+  const toggle = page.getByRole('checkbox', { name: 'Show Exposure Notes' })
+  await expect(toggle).toBeChecked()
+  await toggle.uncheck()
+  await expect(toggle).not.toBeChecked()
+  await page.reload()
+  await tab(page, 'Settings')
+  await expect(toggle).not.toBeChecked()
+  await page.goto(`./?barcode=${main}`)
+  await expect(title(page, 'Chocolate rice cereal')).toBeVisible()
+  await expect(panel).toHaveCount(0)
+})
 const usda = {
   dataType: 'Branded', gtinUpc: fallback, description: 'USDA cured pork', brandOwner: 'Test Deli', ingredients: 'Pork, sodium nitrite',
   foodNutrients: [

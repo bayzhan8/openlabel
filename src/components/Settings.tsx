@@ -69,6 +69,8 @@ export function Settings({ preferences, update, exportHistory, clearCache }: {
         onChange={event => void update({ ...preferences, showIngredientWatch: event.target.checked })} /> Show Ingredient Watch</label>
       <label className="check-row"><input type="checkbox" checked={preferences.showMacroLens !== false}
         onChange={event => void update({ ...preferences, showMacroLens: event.target.checked })} /> Show Fitness / Macro Lens</label>
+      <label className="check-row"><input type="checkbox" checked={preferences.showExposureNotes !== false}
+        onChange={event => void update({ ...preferences, showExposureNotes: event.target.checked })} /> Show Exposure Notes</label>
       <label>Default nutrition basis
         <select value={preferences.nutritionBasis ?? 'per100'}
           onChange={event => void update({ ...preferences, nutritionBasis: event.target.value === 'serving' ? 'serving' : 'per100' })}>

@@ -11,7 +11,7 @@ import type { Fetcher, FetchFailure, JsonFetch } from './shared'
 import { lookupUpcItemDb, parseUpcProxyUrl } from './upcItemDb'
 import { lookupUsdaFdc, searchUsdaFdc } from './usdaFdc'
 
-const scalarFields = ['name', 'brand', 'quantity', 'imageUrl', 'category', 'categories', 'organicVerified', 'organicLabels', 'allergens', 'ingredientsAnalysisTags', 'labelsTags', 'nova', 'novaMarkerGroup'] as const
+const scalarFields = ['name', 'brand', 'quantity', 'imageUrl', 'category', 'categories', 'packagingMaterials', 'organicVerified', 'organicLabels', 'allergens', 'ingredientsAnalysisTags', 'labelsTags', 'nova', 'novaMarkerGroup'] as const
 function mergeField<K extends typeof scalarFields[number]>(target: NormalizedProduct, next: NormalizedProduct, key: K) {
   if (target[key] !== undefined || next[key] === undefined) return
   target[key] = next[key]

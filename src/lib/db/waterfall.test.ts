@@ -43,7 +43,8 @@ it('does not query Search-a-licious when the primary endpoint returns an empty r
 
 it('short-circuits a complete OFF result and caches across UPC/EAN representations', async () => {
   const fetcher = vi.fn(async () => response({ status: 1, code: upc, product: {
-    product_name: 'Test pasta', ingredients_text: 'wheat', nutriments: nutrition, labels_tags: ['en:usda-organic'],
+    product_name: 'Test pasta', ingredients_text: 'wheat', nutriments: { ...nutrition, fat_100g: 5, carbohydrates_100g: 40, 'carbohydrates-total_100g': 45 }, labels_tags: ['en:usda-organic'],
+    packagings: [{ shape: 'en:food-can' }],
     serving_size: '1 bowl (30 g)', serving_quantity: '30', ingredients_analysis_tags: ['en:vegetarian'],
     nova_groups_markers: { '4': [['additives', 'en:e322']], '3': [['ingredients', 'en:sugar']] },
   } }))
@@ -54,6 +55,11 @@ it('short-circuits a complete OFF result and caches across UPC/EAN representatio
     sources: { servingSize: 'open-food-facts', servingQuantityG: 'open-food-facts', labelsTags: 'open-food-facts', ingredientsAnalysisTags: 'open-food-facts', novaMarkerGroup: 'open-food-facts' },
   })
   expect((await lookup.lookup('0' + upc)).product).toMatchObject({ name: 'Test pasta' })
+  expect((await lookup.lookup(upc)).product).toMatchObject({
+    packagingMaterials: ['Metal can'], nutriments: { totalFat: 5, carbohydrates: 40, totalCarbohydrates: 45 },
+    sources: { packagingMaterials: 'open-food-facts', 'nutriments.carbohydrates': 'open-food-facts' },
+  })
+  expect(fetcher).toHaveBeenCalledWith(expect.stringContaining('packaging_materials_tags,packagings,packaging_tags'), expect.anything())
   expect(fetcher).toHaveBeenCalledTimes(1)
 })
 it('merges nutrition and ingredients from exact USDA results without replacing OFF values', async () => {
@@ -65,7 +71,7 @@ it('merges nutrition and ingredients from exact USDA results without replacing O
     return response({ foods: [
       { gtinUpc: '012345000058', description: 'Wrong match' },
       { gtinUpc: '0' + upc, description: 'Lower priority', ingredients: 'oats', servingSize: 50, servingSizeUnit: 'g',
-        labelNutrients: { calories: { value: 100 }, saturatedFat: { value: 1 }, sugars: { value: 12 }, sodium: { value: 100 }, protein: { value: 5 } } },
+        labelNutrients: { calories: { value: 100 }, saturatedFat: { value: 1 }, sugars: { value: 12 }, sodium: { value: 100 }, protein: { value: 5 }, carbohydrates: { value: 15 } } },
     ] })
   })
   const lookup = createProductLookup({ fetcher, storage: storage() })
@@ -75,6 +81,7 @@ it('merges nutrition and ingredients from exact USDA results without replacing O
     sources: { name: 'open-food-facts', ingredientsText: 'usda-fdc', 'nutriments.sugars': 'open-food-facts', 'nutriments.protein': 'usda-fdc', servingSize: 'usda-fdc', servingQuantityG: 'usda-fdc' },
   })
   expect(fetcher.mock.calls[1][0]).toContain('api_key=DEMO_KEY')
+  expect((await lookup.lookup(upc)).product?.nutriments.totalCarbohydrates).toBe(30)
 })
 it('tries alternate UPC-A form and falls through CORS and rate-limit failures to UPC metadata', async () => {
   const fetcher = vi.fn(async (input: RequestInfo | URL) => {

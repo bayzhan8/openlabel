@@ -8,10 +8,12 @@ const base = 'https://api.nal.usda.gov/fdc/v1'
 const nutrientIds: Record<string, [keyof Nutriments, number]> = {
   '1008': ['energyKj', 4.184], '1062': ['energyKj', 1],
   '1003': ['protein', 1], '1004': ['totalFat', 1], '1079': ['fiber', 1],
+  '1005': ['totalCarbohydrates', 1],
   '2000': ['sugars', 1], '1063': ['sugars', 1], '1258': ['saturatedFat', 1], '1093': ['salt', 0.0025],
 }
 const servingKeys: Record<string, [keyof Nutriments, number]> = {
   calories: ['energyKj', 4.184], protein: ['protein', 1], fat: ['totalFat', 1],
+  carbohydrates: ['totalCarbohydrates', 1],
   fiber: ['fiber', 1], sugars: ['sugars', 1], saturatedFat: ['saturatedFat', 1], sodium: ['salt', 0.0025],
 }
 

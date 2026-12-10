@@ -15,6 +15,7 @@ it('normalizes a US Nutrition Facts panel with serving mass and sodium', () => {
   })
   expect(result.nutriments.energyKj).toBeCloseTo(1673.6)
   expect(result.nutriments.salt).toBeCloseTo(0.575 / 0.55)
+  expect(result.nutriments.totalCarbohydrates).toBeCloseTo(37 / 0.55)
   expect(result.confidenceNotes.join(' ')).toContain('Converted per-serving amounts to per 100 g using 55 g per serving.')
 })
 
@@ -28,6 +29,7 @@ it('parses a European table and does not rescale its per-100 values', () => {
     basis: 'per_100g', unit: 'g', convertedFromServing: false, servingQuantityG: 30, energyKcal: 454,
     nutriments: { energyKj: 1900, totalFat: 16.2, saturatedFat: 4.5, sugars: 2.3, fiber: 5, protein: 7, salt: 0.77 },
   })
+  expect(result.nutriments.carbohydrates).toBe(68)
 })
 
 it.each([

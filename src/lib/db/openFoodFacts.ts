@@ -2,11 +2,12 @@ import { normalizeBarcode } from '../barcode'
 import type { NormalizedBarcode } from '../barcode'
 import type { NormalizedProduct, ScoreGoal, ScoreWeights } from '../../types/product'
 import { calculateOpenLabelScore } from '../scoring/openlabel'
+import { packagingMaterials } from './packaging'
 import { classify, imageUrl, list, number, record, scale, sourced, strings, text } from './shared'
 import type { JsonFetch } from './shared'
 
 const base = 'https://world.openfoodfacts.org'
-const fields = 'code,product_name,product_name_en,brands,quantity,serving_size,serving_quantity,serving_quantity_unit,image_front_url,ingredients_text,ingredients_text_en,additives_tags,ingredients_analysis_tags,allergens_tags,categories_tags,labels_tags,nova_group,nova_groups_markers,nutriments,nutriscore'
+const fields = 'code,product_name,product_name_en,brands,quantity,serving_size,serving_quantity,serving_quantity_unit,image_front_url,ingredients_text,ingredients_text_en,additives_tags,ingredients_analysis_tags,allergens_tags,categories_tags,labels_tags,nova_group,nova_groups_markers,packaging_materials_tags,packagings,packaging_tags,nutriments,nutriscore'
 const certifications = new Set(['en:usda-organic', 'en:eu-organic', 'en:canada-organic', 'en:ab-agriculture-biologique', 'en:japanese-organic-jas', 'en:soil-association-organic'])
 
 function factsProduct(product: Record<string, unknown>, gtin: string, source: 'open-food-facts' | 'open-products-facts'): NormalizedProduct | null {
@@ -37,6 +38,7 @@ function factsProduct(product: Record<string, unknown>, gtin: string, source: 'o
     servingQuantityG,
     category,
     categories: categories.length ? categories : undefined,
+    packagingMaterials: packagingMaterials(product),
     ingredientsText: text(product.ingredients_text_en) ?? text(product.ingredients_text),
     additivesTags: Array.isArray(product.additives_tags) && product.additives_tags.length ? strings(product.additives_tags) : undefined,
     ingredientsAnalysisTags: analysis.length ? analysis : undefined,
@@ -51,6 +53,8 @@ function factsProduct(product: Record<string, unknown>, gtin: string, source: 'o
       sugars: number(n.sugars_100g),
       saturatedFat: number(n['saturated-fat_100g']),
       totalFat: number(n.fat_100g),
+      carbohydrates: number(n.carbohydrates_100g),
+      totalCarbohydrates: number(n['carbohydrates-total_100g']),
       salt: number(n.salt_100g) ?? scale(number(n.sodium_100g), 2.5),
       fiber: number(n.fiber_100g),
       protein: number(n.proteins_100g),

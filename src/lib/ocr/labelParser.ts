@@ -40,6 +40,8 @@ interface ExtractedNutrition {
   fiberG?: number
   proteinG?: number
   fatG?: number
+  carbohydratesG?: number
+  totalCarbohydratesG?: number
 }
 
 export function parseLabel(text: string) {
@@ -82,6 +84,8 @@ export function parseLabel(text: string) {
       else if (/^added sugars?$/.test(label)) addedSugars ??= grams
       else if (/^(?:saturated fat|saturates?)$/.test(label)) extracted.saturatedFatG ??= grams
       else if (/^(?:total )?fat$/.test(label)) extracted.fatG ??= grams
+      else if (/^total carbohydrates?$/.test(label)) extracted.totalCarbohydratesG ??= grams
+      else if (/^carbohydrates?$/.test(label)) extracted.carbohydratesG ??= grams
       else if (label === 'salt') extracted.saltG ??= grams
       else if (label === 'sodium') sodiumMg ??= selected.value * (selected.unit === 'g' ? 1000 : 1)
       else if (label.includes('fib')) extracted.fiberG ??= grams
@@ -105,6 +109,8 @@ export function parseLabel(text: string) {
   const rawNutrients: [keyof Nutriments, string, number | undefined][] = [
     ['energyKj', 'Energy', extracted.energyKj], ['sugars', 'Sugars', extracted.sugarsG],
     ['saturatedFat', 'Saturated fat', extracted.saturatedFatG], ['totalFat', 'Total fat', extracted.fatG],
+    ['carbohydrates', 'Carbohydrates excluding fiber', extracted.carbohydratesG],
+    ['totalCarbohydrates', 'Total carbohydrates', extracted.totalCarbohydratesG],
     ['salt', 'Salt', extracted.saltG], ['fiber', 'Fiber', extracted.fiberG], ['protein', 'Protein', extracted.proteinG],
   ]
   const found = rawNutrients.filter(([, , value]) => value !== undefined)

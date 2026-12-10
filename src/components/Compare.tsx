@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { normalizeBarcode } from '../lib/barcode'
 import { goalNames } from '../lib/scoring/goals'
+import { hyperpalatable } from '../lib/scoring/hyperpalatable'
 import { ingredientWatch } from '../lib/scoring/ingredientWatch'
 import { macroLens } from '../lib/scoring/macros'
 import { calculateOpenLabelScore } from '../lib/scoring/openlabel'
@@ -69,6 +70,8 @@ const rows: Row[] = [
     return `${direct} listed · ${watch.flags.length - direct} check source${watch.ingredientTextMissing ? ' · No ingredient text' : ''}`
   } },
   { label: 'Organic', text: ({ product }) => product.organicVerified ? 'Yes' : 'No', rank: ({ product }) => Number(!!product.organicVerified) },
+  { label: 'Hyperpalatable', text: ({ product }) => ({ yes: 'Yes', no: 'No', unknown: 'Unknown' })[hyperpalatable(product).status] },
+  { label: 'Packaging', text: ({ product }) => product.packagingMaterials?.join(', ') || 'Unavailable' },
 ]
 
 function Picker({ slot, entries, search, preferences, pick, cancel }: {

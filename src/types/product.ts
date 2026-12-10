@@ -13,6 +13,8 @@ export interface Nutriments {
   sugars?: number
   saturatedFat?: number
   totalFat?: number
+  carbohydrates?: number
+  totalCarbohydrates?: number
   salt?: number
   fiber?: number
   protein?: number
@@ -41,6 +43,7 @@ export interface NormalizedProduct {
   imageUrl?: string
   category?: ProductCategory
   categories?: string[]
+  packagingMaterials?: string[]
   ingredientsText?: string
   additivesTags?: string[]
   ingredientsAnalysisTags?: string[]
@@ -91,6 +94,7 @@ export interface UserPreferences {
   flags?: FoodFlag[]
   showIngredientWatch?: boolean
   showMacroLens?: boolean
+  showExposureNotes?: boolean
   nutritionBasis?: NutritionBasis
 }
 export interface ScanHistoryEntry {

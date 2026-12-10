@@ -10,6 +10,8 @@ OpenLabel scores food from 0 to 100. The default weights are 50% nutrition, 20% 
 
 Ingredient alerts are a prompt to check the package, not an allergy safety check. Product Detail lists tagged allergens even when no preferences are set and flags ingredient text that does not mention a tag. Additive entries link to their Open Food Facts taxonomy pages and, for major additives, specific scientific or regulatory reviews. A score is not medical advice.
 
+**Exposure Notes** shows reported packaging materials, cited category guidance for selected contaminants, and whether a solid food matches a published research definition of hyperpalatability. None affects the score or measures contamination or addiction. Settings can hide the panel.
+
 ## Compare and share
 
 Choose **Compare** on a product, a suggested alternative, or a History entry. Use a barcode, recent history, or search to fill either slot. Aisle Compare shows scores, nutrients, additives, and ingredient evidence side by side. Better alternatives start in the most specific available Open Food Facts category and must score higher under your current settings.
