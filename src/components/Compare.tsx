@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { normalizeBarcode } from '../lib/barcode'
+import { goalNames } from '../lib/scoring/goals'
 import { ingredientWatch } from '../lib/scoring/ingredientWatch'
 import { macroLens } from '../lib/scoring/macros'
 import { calculateOpenLabelScore } from '../lib/scoring/openlabel'
@@ -23,7 +24,7 @@ type Index = 0 | 1
 
 function compareData(product: NormalizedProduct, preferences: UserPreferences) {
   return {
-    product, score: calculateOpenLabelScore(product, preferences.weights),
+    product, score: calculateOpenLabelScore(product, preferences.weights, preferences.goal),
     watch: ingredientWatch(product), macros: macroLens(product),
     unit: product.category === 'beverage' || product.category === 'water' ? 'mL' : 'g',
   }
@@ -55,7 +56,8 @@ const rows: Row[] = [
   { label: 'OpenLabel Score', text: ({ score }) => score.total === null ? 'Not scored' : `${score.total}/100 · ${score.verdict}`, rank: ({ score }) => score.total },
   { label: 'Nutri-Score', text: ({ score }) => score.nutriScore ? `${score.nutriScore.grade} · Raw ${score.nutriScore.raw}` : '—',
     rank: ({ score }) => score.nutriScore && -score.nutriScore.grade.charCodeAt(0) },
-  { label: 'NOVA Processing', text: ({ product }) => product.nova ?? '—', rank: ({ product }) => product.nova && -product.nova },
+  { label: 'NOVA Processing', text: ({ score }) => score.processing ? `${score.processing.group}${score.processing.estimated ? ' (estimated)' : ''}` : '—',
+    rank: ({ score }) => score.processing && -score.processing.group },
   nutrient('Energy', 'energyKj'), nutrient('Sugars', 'sugars', -1), nutrient('Saturated Fat', 'saturatedFat', -1),
   nutrient('Salt', 'salt', -1), nutrient('Fiber', 'fiber', 1), nutrient('Protein', 'protein', 1),
   { label: 'Protein Density', text: ({ macros }) => macros.proteinPer100Kcal === undefined ? '—' : `${formatNumber(macros.proteinPer100Kcal)} g / 100 kcal`,
@@ -123,6 +125,7 @@ export function Compare({ slots, preferences, entries, search, open, swap, pick 
   const [a, b] = data
   return <div className="stack">
     <header className="card stack"><h2>Aisle Compare</h2>
+      <p>Scoring goal: {goalNames[preferences.goal ?? 'general']}</p>
       <div className="actions"><button disabled={!slots[0].barcode && !slots[1].barcode}
         onClick={() => { setEditing(undefined); swap() }}>Swap</button><CopyLink /></div>
     </header>

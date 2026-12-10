@@ -2,10 +2,10 @@ import { useState } from 'react'
 import attributionUrl from '../../DATA_ATTRIBUTION.md?url&no-inline'
 import { flags } from '../lib/preferences'
 import { parseUpcProxyUrl } from '../lib/db/upcItemDb'
-import type { ScoreWeights, UserPreferences } from '../types/product'
+import { defaultWeights, normalizedWeights, scoreComponents } from '../lib/scoring/openlabel'
+import type { UserPreferences } from '../types/product'
 import { formatNumber } from './shared'
-
-const defaults: ScoreWeights = { nutrition: 60, additives: 30, organic: 10 }
+import { ScoreGoal } from './ScoreGoal'
 
 export function Settings({ preferences, update, exportHistory, clearCache }: {
   preferences: UserPreferences; update: (preferences: UserPreferences) => Promise<void>;
@@ -17,10 +17,8 @@ export function Settings({ preferences, update, exportHistory, clearCache }: {
   const proxy = proxyDraft ?? preferences.corsProxyUrl ?? ''
   const [proxyError, setProxyError] = useState('')
   const [message, setMessage] = useState('')
-  const weights = preferences.weights ?? defaults
-  const sum = weights.nutrition + weights.additives + weights.organic
-  const effective = sum > 0 ? weights : defaults
-  const total = sum > 0 ? sum : 100
+  const weights = preferences.weights ?? defaultWeights
+  const effective = normalizedWeights(weights)
 
   return <div className="stack">
     <header><p className="eyebrow">04 / Device preferences</p><h2>Settings</h2>
@@ -80,16 +78,17 @@ export function Settings({ preferences, update, exportHistory, clearCache }: {
       </label>
     </section>
     <section className="card stack" aria-labelledby="weights-heading"><h3 id="weights-heading">Score weights</h3>
+      <ScoreGoal goal={preferences.goal} update={goal => void update({ ...preferences, goal })} />
       <p>Weights are normalized to 100%. Score caps still apply. All zero uses the defaults.</p>
-      <div className="field-grid weight-grid">{(['nutrition', 'additives', 'organic'] as const).map(key => <label key={key}>
+      <div className="field-grid weight-grid">{scoreComponents.map(key => <label key={key}>
         <span className="capitalize">{key} weight</span><input type="number" inputMode="numeric" min="0" max="100" step="1"
-          value={weights[key]} onChange={event => {
+          value={weights[key] ?? 0} onChange={event => {
             const value = event.target.valueAsNumber
             const amount = Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 0
             void update({ ...preferences, weights: { ...weights, [key]: amount } })
-          }} /><span className="note mono">{formatNumber(effective[key] / total * 100)}%</span>
+          }} /><span className="note mono">{formatNumber(effective[key] * 100)}%</span>
       </label>)}</div>
-      <div><button onClick={() => void update({ ...preferences, weights: defaults })}>Reset to default 60/30/10</button></div>
+      <div><button onClick={() => void update({ ...preferences, weights: defaultWeights })}>Reset to default 50/20/20/10</button></div>
     </section>
     <section className="card stack"><h3>Data management</h3>
       <div className="actions"><button onClick={exportHistory}>Export history JSON</button>

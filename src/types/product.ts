@@ -4,6 +4,8 @@ export type RiskTier = 'none' | 'limited' | 'moderate' | 'high'
 export type NutriGrade = 'A' | 'B' | 'C' | 'D' | 'E'
 export type Verdict = 'Excellent' | 'Good' | 'Poor' | 'Bad'
 export type NutritionBasis = 'per100' | 'serving'
+export type ScoreGoal = 'general' | 'weight-loss' | 'muscle-gain' | 'blood-sugar' | 'heart-health'
+export type ScoreCap = 'high-risk-additive' | 'nutri-score' | 'processed-meat'
 export type FoodFlag = 'gluten' | 'milk' | 'eggs' | 'peanuts' | 'tree-nuts' | 'soy' | 'sesame' | 'shellfish' | 'palm-oil' | 'artificial-sweeteners'
 
 export interface Nutriments {
@@ -46,6 +48,7 @@ export interface NormalizedProduct {
   allergens?: string[]
   organicLabels?: string[]
   nova?: number
+  novaMarkerGroup?: number
   organicVerified?: boolean
   nutriments: Nutriments
   sources: Partial<Record<Exclude<keyof NormalizedProduct, 'barcode' | 'sources'> | `nutriments.${keyof Nutriments}`, DatabaseSource>>
@@ -53,6 +56,7 @@ export interface NormalizedProduct {
 
 export interface ScoreWeights {
   nutrition: number
+  processing?: number
   additives: number
   organic: number
 }
@@ -68,16 +72,20 @@ export interface ScoreBreakdown {
   verdict: Verdict | null
   nutriScore: NutriScore | null
   nutritionQuality: number | null
+  goal: ScoreGoal
+  processing: { group: number; quality: number; estimated: boolean } | null
   additivesQuality: number
   organicQuality: number
-  weighted: { nutrition: number | null; additives: number; organic: number }
-  maximums: ScoreWeights
+  weighted: { nutrition: number | null; processing: number | null; additives: number; organic: number }
+  maximums: Required<ScoreWeights>
   additives: AdditiveMatch[]
   hasIngredientEvidence: boolean
   capped: boolean
+  capReasons: ScoreCap[]
 }
 export interface UserPreferences {
   weights?: ScoreWeights
+  goal?: ScoreGoal
   usdaApiKey?: string
   corsProxyUrl?: string
   flags?: FoodFlag[]
@@ -90,5 +98,6 @@ export interface ScanHistoryEntry {
   barcode: string
   name?: string
   score?: number | null
+  goal?: ScoreGoal
   scannedAt: number
 }

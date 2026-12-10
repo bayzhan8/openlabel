@@ -58,7 +58,7 @@ img, video { display: block; max-width: 100%; }
 .compare-better { color: #15803D; font-weight: 700; }
 .input-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.5rem; }
 .field-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
-.weight-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.5rem; }
+.weight-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
 .capitalize, .metadata dd { text-transform: capitalize; }
 .mono, .badge, .eyebrow, .site-nav, .wordmark h1, footer, .score-breakdown, .nutrient-table, .grade-strip, .metadata { font-family: var(--mono); }
 .eyebrow, .badge, footer { font-size: 0.6875rem; text-transform: uppercase; letter-spacing: 0.06em; }
@@ -106,7 +106,7 @@ footer { border-top: 1px solid var(--line); padding-block: 0.65rem; color: var(-
 .score-meter { display: grid; grid-template-columns: repeat(20, minmax(0, 1fr)); gap: 2px; }
 .score-meter span { height: 8px; background: var(--line); }
 .score-meter span[data-filled="true"] { background: var(--tone, var(--ink)); }
-.score-breakdown { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-top: 1px solid var(--line); }
+.score-breakdown { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-top: 1px solid var(--line); }
 .score-breakdown div { padding-top: 0.5rem; min-width: 0; overflow-wrap: anywhere; }
 .score-breakdown dt { font-size: 0.6875rem; text-transform: capitalize; color: var(--muted); }
 .score-breakdown dd { font-size: 0.8125rem; }

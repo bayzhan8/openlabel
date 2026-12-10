@@ -1,4 +1,4 @@
-import type { DatabaseSource, NormalizedProduct, Nutriments, ScoreWeights, UserPreferences } from '../../types/product'
+import type { DatabaseSource, NormalizedProduct, Nutriments, ScoreGoal, ScoreWeights, UserPreferences } from '../../types/product'
 import { normalizeBarcode } from '../barcode'
 import type { BarcodeFormat } from '../barcode'
 import { calculateNutriScore } from '../scoring/nutriscore'
@@ -11,7 +11,7 @@ import type { Fetcher, FetchFailure, JsonFetch } from './shared'
 import { lookupUpcItemDb, parseUpcProxyUrl } from './upcItemDb'
 import { lookupUsdaFdc, searchUsdaFdc } from './usdaFdc'
 
-const scalarFields = ['name', 'brand', 'quantity', 'imageUrl', 'category', 'categories', 'organicVerified', 'organicLabels', 'allergens', 'ingredientsAnalysisTags', 'labelsTags', 'nova'] as const
+const scalarFields = ['name', 'brand', 'quantity', 'imageUrl', 'category', 'categories', 'organicVerified', 'organicLabels', 'allergens', 'ingredientsAnalysisTags', 'labelsTags', 'nova', 'novaMarkerGroup'] as const
 function mergeField<K extends typeof scalarFields[number]>(target: NormalizedProduct, next: NormalizedProduct, key: K) {
   if (target[key] !== undefined || next[key] === undefined) return
   target[key] = next[key]
@@ -119,6 +119,6 @@ export function createProductLookup({
       }
       return [...results.values()]
     },
-    alternatives: (product: NormalizedProduct, weights?: ScoreWeights) => fetchBetterAlternatives(product, get, weights),
+    alternatives: (product: NormalizedProduct, weights?: ScoreWeights, goal?: ScoreGoal) => fetchBetterAlternatives(product, get, weights, goal),
   }
 }

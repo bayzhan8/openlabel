@@ -41,3 +41,16 @@ it('does not fetch when Open Food Facts categories are absent, the score is unkn
   expect(await fetchBetterAlternatives({ ...base, categories: undefined }, get, weights)).toEqual([])
   expect(get).not.toHaveBeenCalled()
 })
+
+it('offers an alternative only under the goal that makes it higher-scoring', async () => {
+  const weights = { nutrition: 1, processing: 0, additives: 0, organic: 0 }
+  const product = { ...base, ingredientsText: 'oats', nutriments: {
+    energyKj: 836.8, sugars: 10, saturatedFat: 2, salt: 0, protein: 10,
+  } }
+  const get = vi.fn(async () => ({ products: [{ ...candidate(codes[0]), nutriments: {
+    'energy-kj_100g': 836.8, sugars_100g: 10, 'saturated-fat_100g': 2, salt_100g: 0, proteins_100g: 11,
+  } }] }))
+  expect(await fetchBetterAlternatives(product, get, weights)).toEqual([])
+  // A 4.7-point increase on the goal scale contributes 2.35 points before each score is rounded.
+  expect(await fetchBetterAlternatives(product, get, weights, 'muscle-gain')).toMatchObject([{ delta: 2 }])
+})

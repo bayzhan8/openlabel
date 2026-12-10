@@ -1,15 +1,18 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { additiveSpans } from '../lib/scoring/additives'
+import { goalNames } from '../lib/scoring/goals'
 import { macroLens, perServing } from '../lib/scoring/macros'
-import { calculateOpenLabelScore } from '../lib/scoring/openlabel'
+import { calculateOpenLabelScore, scoreComponents } from '../lib/scoring/openlabel'
 import { matchingFlags } from '../lib/preferences'
 import type { BetterAlternative } from '../lib/db/openFoodFacts'
 import type { ProviderError } from '../lib/db/waterfall'
-import type { AdditiveMatch, NormalizedProduct, NutritionBasis, Nutriments, NutriGrade, RiskTier, ScoreBreakdown, UserPreferences } from '../types/product'
+import type { AdditiveMatch, NormalizedProduct, NutritionBasis, Nutriments, NutriGrade, RiskTier, ScoreBreakdown, ScoreGoal as Goal, UserPreferences } from '../types/product'
 import { ProductForm } from './ProductForm'
 import { IngredientWatch } from './IngredientWatch'
 import { CopyLink } from './CopyLink'
+import { ScoreGoal } from './ScoreGoal'
+import { ScoreReasons } from './ScoreReasons'
 import { ScoreBadge, SourcePills, categoryNames, formatNumber, providerNames, readable } from './shared'
 
 const levels: Record<RiskTier, number> = { high: 0, moderate: 1, limited: 2, none: 3 }
@@ -29,13 +32,12 @@ function citationName(url: string) {
   return 'Source'
 }
 
-export function ScoreCard({ score }: { score: ScoreBreakdown }) {
-  const reasons = [
-    score.additives.some(item => item.risk === 'high') ? 'a high-risk additive' : '',
-    score.nutriScore && ['D', 'E'].includes(score.nutriScore.grade) ? `Nutri-Score ${score.nutriScore.grade}` : '',
-  ].filter(Boolean)
+export function ScoreCard({ score, updateGoal }: { score: ScoreBreakdown; updateGoal?: (goal: Goal) => void }) {
+  const reasons = score.capReasons.map(reason => reason === 'high-risk-additive' ? 'a high-risk additive' :
+    reason === 'nutri-score' ? `Nutri-Score ${score.nutriScore?.grade}` : 'processed meat')
   return <section className="card stack" aria-labelledby="score-heading">
     <h3 id="score-heading">OpenLabel score</h3>
+    {updateGoal ? <div className="actions"><ScoreGoal goal={score.goal} update={updateGoal} /></div> : <p>Scoring goal: {goalNames[score.goal]}</p>}
     <div className="score-head" data-tone={score.verdict?.toLowerCase()}>
       <div><strong className="score-value">{score.total ?? '—'}</strong><span className="mono"> / 100</span></div>
       <span className="badge">{score.verdict ?? 'Not scored'}</span>
@@ -47,8 +49,10 @@ export function ScoreCard({ score }: { score: ScoreBreakdown }) {
     {score.capped && score.total !== null && <p className="alert">Score capped at 49/100 because of {reasons.join(' and ')}.</p>}
     {!score.hasIngredientEvidence && <p>No ingredient data. Additive points are provisional.</p>}
     <dl className="score-breakdown">
-      {(['nutrition', 'additives', 'organic'] as const).map(key => <div key={key}>
-        <dt>{key}</dt><dd>{score.weighted[key] === null ? '—' : formatNumber(score.weighted[key])} / {formatNumber(score.maximums[key])}</dd>
+      {scoreComponents.map(key => <div key={key}>
+        <dt>{key}</dt><dd>{key === 'processing' && !score.processing ? 'Unavailable' :
+          `${score.weighted[key] === null ? '—' : formatNumber(score.weighted[key])} / ${formatNumber(score.maximums[key])}`}</dd>
+        {key === 'processing' && score.processing && <dd className="note">NOVA {score.processing.group}{score.processing.estimated ? ' (estimated)' : ''}</dd>}
       </div>)}
     </dl>
   </section>
@@ -66,7 +70,7 @@ const nutrientRows: { key: keyof Nutriments; label: string; low: number; high: n
 function assess(value: number, low: number, high: number) {
   return value <= low ? 'Low' : value >= high ? 'High' : 'Moderate'
 }
-function MacroLens({ product, unit }: { product: NormalizedProduct; unit: string }) {
+function MacroLens({ product, unit, processing }: { product: NormalizedProduct; unit: string; processing: ScoreBreakdown['processing'] }) {
   const lens = macroLens(product)
   return <section className="stack compact" aria-labelledby="macro-heading">
     <h4 id="macro-heading">Macro Lens</h4>
@@ -74,8 +78,8 @@ function MacroLens({ product, unit }: { product: NormalizedProduct; unit: string
       <div><dt>Protein / 100 kcal</dt><dd>{lens.proteinPer100Kcal === undefined ? 'Not available' :
         `${formatNumber(lens.proteinPer100Kcal)} g${lens.proteinTag ? ` · ${lens.proteinTag}` : ''}`}</dd></div>
       <div><dt>% calories from protein</dt><dd>{lens.proteinCaloriePct === undefined ? 'Not available' : `${formatNumber(lens.proteinCaloriePct)}%`}</dd></div>
-      <div><dt>Processing level</dt><dd>{lens.ultraProcessed ? 'Ultra-processed (NOVA 4)' :
-        product.nova && nova[product.nova] ? `${nova[product.nova]} (NOVA ${product.nova})` : 'Not reported'}</dd></div>
+      <div><dt>Processing level</dt><dd>{processing ?
+        `${processing.group === 4 ? 'Ultra-processed' : nova[processing.group]} (NOVA ${processing.group}${processing.estimated ? ', estimated' : ''})` : 'Unavailable'}</dd></div>
     </dl>
     {lens.highSugar && <p className="alert">High sugar: at least {lens.sugarThreshold} g per 100 {unit}.</p>}
   </section>
@@ -114,7 +118,7 @@ export function Nutrition({ product, score, preferences = {} }: { product: Norma
       })}</tbody>
     </table>
     <p className="note">Levels use values per 100 {unit} and describe amounts, not whether a nutrient is good or bad.</p>
-    {preferences.showMacroLens !== false && <MacroLens product={product} unit={unit} />}
+    {preferences.showMacroLens !== false && <MacroLens product={product} unit={unit} processing={score.processing} />}
   </section>
 }
 
@@ -148,10 +152,11 @@ function IngredientText({ text, additives }: { text: string; additives: Additive
   return <p>{parts}</p>
 }
 
-export function Product({ barcode, product, preferences, alternatives, saved, toggle, refresh, save, open, compare, providerErrors = [] }: {
+export function Product({ barcode, product, preferences, alternatives, saved, toggle, refresh, save, open, compare, updateGoal, providerErrors = [] }: {
   barcode: string; product: NormalizedProduct | null; preferences: UserPreferences; alternatives: BetterAlternative[];
   saved: boolean; toggle: () => void; refresh: () => void; save: (product: NormalizedProduct) => Promise<void>;
   open: (product: NormalizedProduct) => void; compare: (alternative?: NormalizedProduct) => void; providerErrors?: ProviderError[]
+  updateGoal?: (goal: Goal) => void
 }) {
   const [imageFailed, setImageFailed] = useState(false)
   if (!product) return <div className="stack">
@@ -166,7 +171,7 @@ export function Product({ barcode, product, preferences, alternatives, saved, to
     <ProductForm barcode={barcode} product={null} save={save} />
   </div>
 
-  const score = calculateOpenLabelScore(product, preferences.weights)
+  const score = calculateOpenLabelScore(product, preferences.weights, preferences.goal)
   const alerts = matchingFlags(product, preferences.flags)
   const allergens = [...new Set(product.allergens?.map(readable).filter(Boolean))]
   const ingredients = ` ${ingredientWords(product.ingredientsText ?? '')} `
@@ -192,7 +197,8 @@ export function Product({ barcode, product, preferences, alternatives, saved, to
       <strong>Ingredient alerts: {alerts.map(flag => flag.name).join(', ')}</strong>
       <p>Matches your preferences. Check the package before eating.</p>
     </section>}
-    <ScoreCard score={score} />
+    <ScoreCard score={score} updateGoal={updateGoal} />
+    <ScoreReasons product={product} score={score} />
     <Nutrition product={product} score={score} preferences={preferences} />
     <Additives items={score.additives} />
     {preferences.showIngredientWatch !== false && <IngredientWatch product={product} />}
@@ -202,7 +208,7 @@ export function Product({ barcode, product, preferences, alternatives, saved, to
       {product.ingredientsText ? <IngredientText text={product.ingredientsText} additives={score.additives} /> : <p>No ingredient list available.</p>}
       {incomplete && <p className="note">Upstream ingredient text may be incomplete; allergen tags are also shown above.</p>}
       <dl className="metadata">
-        <div><dt>NOVA group</dt><dd>{product.nova ? `${product.nova} · ${nova[product.nova]}` : 'Not reported'}</dd></div>
+        <div><dt>NOVA group</dt><dd>{score.processing ? `${score.processing.group} · ${nova[score.processing.group]}${score.processing.estimated ? ' (estimated)' : ''}` : 'Unavailable'}</dd></div>
         <div><dt>Organic certification</dt><dd>{product.organicLabels?.map(readable).join(', ') || (product.organicVerified ? 'Reported on the package' : 'Not verified')}</dd></div>
       </dl>
     </section>
@@ -211,7 +217,7 @@ export function Product({ barcode, product, preferences, alternatives, saved, to
       <p>Higher-scoring products in the same category.</p>
       <ul className="item-list">{alternatives.map(({ product: item, delta }) => <li key={item.barcode} className="card stack compact">
         <strong>{item.name}</strong>
-        <div className="badges"><ScoreBadge score={calculateOpenLabelScore(item, preferences.weights)} /><span className="mono">+{delta} pts</span></div>
+        <div className="badges"><ScoreBadge score={calculateOpenLabelScore(item, preferences.weights, preferences.goal)} /><span className="mono">+{delta} pts</span></div>
         <div className="actions">
           <button aria-label={`Inspect ${item.name}`} onClick={() => open(item)}>Inspect</button>
           <button aria-label={`Compare with ${item.name}`} onClick={() => compare(item)}>Compare</button>

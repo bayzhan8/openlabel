@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
+import { goalNames } from '../lib/scoring/goals'
 import { calculateOpenLabelScore } from '../lib/scoring/openlabel'
 import type { NormalizedProduct, ScanHistoryEntry, UserPreferences } from '../types/product'
 import { dateLabel, ScoreBadge, SourcePills } from './shared'
@@ -34,7 +35,7 @@ export function Search({ state, update, search, open, preferences }: {
       {!state.pending && state.results.length > 0 && <ul className="item-list" aria-label="Search results">
         {state.results.map(item => <li key={item.barcode}><button className="item-button" onClick={() => open(item)}>
           <span className="stack compact"><strong>{item.name}</strong>{item.brand && <span className="note">{item.brand}</span>}<SourcePills product={item} /></span>
-          <ScoreBadge score={calculateOpenLabelScore(item, preferences.weights)} />
+          <ScoreBadge score={calculateOpenLabelScore(item, preferences.weights, preferences.goal)} />
         </button></li>)}
       </ul>}
     </section>
@@ -61,7 +62,8 @@ export function History({ entries, bookmarks, open, compare, toggle, remove, cle
         {filtered.map(entry => <li key={entry.id} className="stack compact history-item">
           <button className="item-button" onClick={() => open(entry.barcode)}>
             <span className="stack compact"><strong>{entry.name ?? 'Unknown product'}</strong><span className="mono note">{entry.barcode}</span>
-              <time className="note" dateTime={new Date(entry.scannedAt).toISOString()}>{dateLabel(entry.scannedAt)}</time></span>
+              <time className="note" dateTime={new Date(entry.scannedAt).toISOString()}>{dateLabel(entry.scannedAt)}</time>
+              {entry.goal && entry.score != null && <span className="note">{goalNames[entry.goal]}</span>}</span>
             <span className="badge" data-tone={entry.score == null ? undefined : entry.score >= 75 ? 'excellent' : entry.score >= 50 ? 'good' : entry.score >= 25 ? 'poor' : 'bad'}>
               {entry.score == null ? 'No score' : `${entry.score}/100`}</span>
           </button>

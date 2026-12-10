@@ -1,12 +1,12 @@
 import { normalizeBarcode } from '../barcode'
 import type { NormalizedBarcode } from '../barcode'
-import type { NormalizedProduct, ScoreWeights } from '../../types/product'
+import type { NormalizedProduct, ScoreGoal, ScoreWeights } from '../../types/product'
 import { calculateOpenLabelScore } from '../scoring/openlabel'
 import { classify, imageUrl, list, number, record, scale, sourced, strings, text } from './shared'
 import type { JsonFetch } from './shared'
 
 const base = 'https://world.openfoodfacts.org'
-const fields = 'code,product_name,product_name_en,brands,quantity,serving_size,serving_quantity,serving_quantity_unit,image_front_url,ingredients_text,ingredients_text_en,additives_tags,ingredients_analysis_tags,allergens_tags,categories_tags,labels_tags,nova_group,nutriments,nutriscore'
+const fields = 'code,product_name,product_name_en,brands,quantity,serving_size,serving_quantity,serving_quantity_unit,image_front_url,ingredients_text,ingredients_text_en,additives_tags,ingredients_analysis_tags,allergens_tags,categories_tags,labels_tags,nova_group,nova_groups_markers,nutriments,nutriscore'
 const certifications = new Set(['en:usda-organic', 'en:eu-organic', 'en:canada-organic', 'en:ab-agriculture-biologique', 'en:japanese-organic-jas', 'en:soil-association-organic'])
 
 function factsProduct(product: Record<string, unknown>, gtin: string, source: 'open-food-facts' | 'open-products-facts'): NormalizedProduct | null {
@@ -16,6 +16,9 @@ function factsProduct(product: Record<string, unknown>, gtin: string, source: 'o
   const allergens = strings(product.allergens_tags)
   const organicLabels = labels.filter(label => certifications.has(label))
   const nova = number(product.nova_group)
+  const markers = record(product.nova_groups_markers)
+  const novaMarkerGroup = [4, 3, 2, 1].find(group => list(markers[String(group)])
+    .some(marker => Array.isArray(marker) && marker.length === 2 && marker.every(value => Boolean(text(value)))))
   const category = classify(categories)
   const servingSize = text(product.serving_size)
   const serving = number(product.serving_quantity)
@@ -40,6 +43,7 @@ function factsProduct(product: Record<string, unknown>, gtin: string, source: 'o
     labelsTags: labels.length ? labels : undefined,
     allergens: allergens.length ? allergens : undefined,
     nova: nova && Number.isInteger(nova) && nova <= 4 ? nova : undefined,
+    novaMarkerGroup,
     organicLabels: organicLabels.length ? organicLabels : undefined,
     organicVerified: organicLabels.length ? true : undefined,
     nutriments: {
@@ -106,8 +110,8 @@ export interface BetterAlternative {
   delta: number
 }
 
-export async function fetchBetterAlternatives(product: NormalizedProduct, get: JsonFetch, weights?: ScoreWeights): Promise<BetterAlternative[]> {
-  const score = calculateOpenLabelScore(product, weights).total
+export async function fetchBetterAlternatives(product: NormalizedProduct, get: JsonFetch, weights?: ScoreWeights, goal?: ScoreGoal): Promise<BetterAlternative[]> {
+  const score = calculateOpenLabelScore(product, weights, goal).total
   if (product.sources.categories !== 'open-food-facts' || score === null || score >= 75) return []
   const categories = [...new Set((product.categories ?? []).map(tag => tag.trim()).filter(Boolean).reverse())]
   const seen = new Set<string>()
@@ -117,7 +121,7 @@ export async function fetchBetterAlternatives(product: NormalizedProduct, get: J
     const response = record(await get(`${base}/api/v2/search?${params}`))
     for (const candidate of searchProducts(list(response.products), normalizeBarcode(product.barcode)?.gtin)) {
       if (seen.has(candidate.barcode)) continue
-      const candidateScore = calculateOpenLabelScore(candidate, weights).total
+      const candidateScore = calculateOpenLabelScore(candidate, weights, goal).total
       if (candidateScore === null || candidateScore <= score) continue
       seen.add(candidate.barcode)
       results.push({ product: candidate, delta: candidateScore - score })

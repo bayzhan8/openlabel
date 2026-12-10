@@ -45,12 +45,13 @@ it('short-circuits a complete OFF result and caches across UPC/EAN representatio
   const fetcher = vi.fn(async () => response({ status: 1, code: upc, product: {
     product_name: 'Test pasta', ingredients_text: 'wheat', nutriments: nutrition, labels_tags: ['en:usda-organic'],
     serving_size: '1 bowl (30 g)', serving_quantity: '30', ingredients_analysis_tags: ['en:vegetarian'],
+    nova_groups_markers: { '4': [['additives', 'en:e322']], '3': [['ingredients', 'en:sugar']] },
   } }))
   const lookup = createProductLookup({ fetcher, storage: storage() })
   expect((await lookup.lookup(upc)).product).toMatchObject({
     name: 'Test pasta', barcode: gtin, organicVerified: true, servingSize: '1 bowl (30 g)', servingQuantityG: 30,
-    labelsTags: ['en:usda-organic'], ingredientsAnalysisTags: ['en:vegetarian'],
-    sources: { servingSize: 'open-food-facts', servingQuantityG: 'open-food-facts', labelsTags: 'open-food-facts', ingredientsAnalysisTags: 'open-food-facts' },
+    labelsTags: ['en:usda-organic'], ingredientsAnalysisTags: ['en:vegetarian'], novaMarkerGroup: 4,
+    sources: { servingSize: 'open-food-facts', servingQuantityG: 'open-food-facts', labelsTags: 'open-food-facts', ingredientsAnalysisTags: 'open-food-facts', novaMarkerGroup: 'open-food-facts' },
   })
   expect((await lookup.lookup('0' + upc)).product).toMatchObject({ name: 'Test pasta' })
   expect(fetcher).toHaveBeenCalledTimes(1)

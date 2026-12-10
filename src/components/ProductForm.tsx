@@ -100,6 +100,7 @@ export function ProductForm({ barcode, product, save, recognize = readPhoto }: {
       else delete sources.ingredientsText
       delete sources.additivesTags
       delete sources.ingredientsAnalysisTags
+      delete sources.novaMarkerGroup
       delete sources.allergens
     }
     if (!organicVerified) delete sources.organicLabels
@@ -113,6 +114,7 @@ export function ProductForm({ barcode, product, save, recognize = readPhoto }: {
         ...product, barcode, name, brand, category, ingredientsText, organicVerified, nutriments, servingSize, servingQuantityG, sources,
         additivesTags: ingredientsText === product?.ingredientsText ? product?.additivesTags : undefined,
         ingredientsAnalysisTags: ingredientsText === product?.ingredientsText ? product?.ingredientsAnalysisTags : undefined,
+        novaMarkerGroup: ingredientsText === product?.ingredientsText ? product?.novaMarkerGroup : undefined,
         allergens: ingredientsText === product?.ingredientsText ? product?.allergens : undefined,
         organicLabels: organicVerified ? product?.organicLabels : undefined,
       })

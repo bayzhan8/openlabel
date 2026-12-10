@@ -38,7 +38,8 @@ export default function App() {
   const [entries, setEntries] = useState<ScanHistoryEntry[]>([])
   const [saved, setSaved] = useState(new Set<string>())
   const [searchState, setSearchState] = useState<SearchState>({ term: '', pending: false, results: [], searched: false })
-  const [alternatives, setAlternatives] = useState<BetterAlternative[]>([])
+  const [alternatives, setAlternatives] = useState<{ product: NormalizedProduct; weights: UserPreferences['weights'];
+    goal: UserPreferences['goal']; results: BetterAlternative[] } | null>(null)
   const [warning, setWarning] = useState('')
   const version = useRef(0)
   const searchVersion = useRef(0)
@@ -64,16 +65,18 @@ export default function App() {
     let ignore = false
     const product = detail?.product
     if (!product) return
-    void lookup.alternatives(product, preferences.weights).then(results => {
-      if (!ignore) setAlternatives(results)
+    const { weights, goal } = preferences
+    void lookup.alternatives(product, weights, goal).then(results => {
+      if (!ignore) setAlternatives({ product, weights, goal, results })
     }).catch(() => undefined)
     return () => { ignore = true }
-  }, [detail?.product, preferences.weights])
+  }, [detail?.product, preferences.weights, preferences.goal])
 
   const remember = useCallback(async (product: NormalizedProduct) => {
+    const { weights, goal = 'general' } = prefRef.current
     const entry = {
       id: crypto.randomUUID(), barcode: product.barcode, name: product.name, scannedAt: Date.now(),
-      score: calculateOpenLabelScore(product, prefRef.current.weights).total,
+      score: calculateOpenLabelScore(product, weights, goal).total, goal,
     }
     await storage.addHistory(entry)
     setEntries(await storage.getHistory())
@@ -84,7 +87,7 @@ export default function App() {
     setNavigation(nav)
     setRoute(next)
     setWarning('')
-    setAlternatives([])
+    setAlternatives(null)
     setDetail(null)
     window.scrollTo(0, 0)
     if (next.kind === 'tab') return
@@ -184,7 +187,7 @@ export default function App() {
     products.current.set(product.barcode, product)
     await remember(product).catch(() => setWarning('Could not save scan history.'))
     setDetail(current => current && current.barcode === product.barcode ? { ...current, product } : current)
-    setAlternatives([])
+    setAlternatives(null)
   }
 
   async function bookmark(barcode: string) {
@@ -252,7 +255,10 @@ export default function App() {
         {detail.pending ? <section className="card stack" aria-busy="true"><h2>Looking up product</h2>
           <p className="mono">{detail.barcode}</p><p>Checking food databases…</p></section> :
           <Product key={detail.barcode} barcode={detail.barcode} product={detail.product} preferences={preferences}
-            alternatives={alternatives} saved={saved.has(detail.barcode)} toggle={() => void bookmark(detail.barcode)}
+            alternatives={alternatives && alternatives.product === detail.product && alternatives.goal === preferences.goal &&
+              alternatives.weights === preferences.weights ? alternatives.results : []}
+            updateGoal={goal => void updatePreferences({ ...preferences, goal })}
+            saved={saved.has(detail.barcode)} toggle={() => void bookmark(detail.barcode)}
             providerErrors={detail.providerErrors}
             refresh={() => void open(detail.raw, { refresh: true })} save={saveLocal}
             open={item => open({ value: item.barcode }, { seed: item })}

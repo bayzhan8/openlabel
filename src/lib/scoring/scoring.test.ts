@@ -10,13 +10,13 @@ function product(category: ProductCategory, nutrients: Nutriments, other: Partia
 
 it.each([
   ['water', product('water', {}, { nutriments: {} }), 0, 'A', 90, 'Excellent'],
-  ['soda', product('beverage', { energyKj: 180, sugars: 11 }, { ingredientsText: 'water, sugar' }), 12, 'E', 47, 'Poor'],
-  ['diet soda', product('beverage', {}, { ingredientsText: 'water, aspartame' }), 4, 'C', 53, 'Good'],
-  ['olive oil', product('fat-oil-nuts-seeds', { totalFat: 100, saturatedFat: 14, fvlPercent: 100 }), 0, 'B', 77, 'Excellent'],
-  ['whole-grain oats', product('general', { energyKj: 1550, sugars: 1, saturatedFat: 1.2, protein: 14, fiber: 10 }), -5, 'A', 83, 'Excellent'],
-  ['sugary cereal', product('general', { energyKj: 1650, sugars: 35, saturatedFat: 2, salt: 0.8, protein: 8, fiber: 3 }), 18, 'D', 48, 'Poor'],
-  ['cured meat', product('red-meat', { energyKj: 550, sugars: 2, saturatedFat: 1, salt: 1, protein: 20 }, { ingredientsText: 'pork, sodium nitrite' }), 3, 'C', 44, 'Poor'],
-  ['organic yogurt', product('general', { energyKj: 260, sugars: 4.7, saturatedFat: 2, protein: 4 }, { organicVerified: true }), 1, 'B', 88, 'Excellent'],
+  ['soda', product('beverage', { energyKj: 180, sugars: 11 }, { ingredientsText: 'water, sugar' }), 12, 'E', 44, 'Poor'],
+  ['diet soda', product('beverage', {}, { ingredientsText: 'water, aspartame' }), 4, 'C', 42, 'Poor'],
+  ['olive oil', product('fat-oil-nuts-seeds', { totalFat: 100, saturatedFat: 14, fvlPercent: 100 }), 0, 'B', 79, 'Excellent'],
+  ['whole-grain oats', product('general', { energyKj: 1550, sugars: 1, saturatedFat: 1.2, protein: 14, fiber: 10 }), -5, 'A', 84, 'Excellent'],
+  ['sugary cereal', product('general', { energyKj: 1650, sugars: 35, saturatedFat: 2, salt: 0.8, protein: 8, fiber: 3 }), 18, 'D', 49, 'Poor'],
+  ['cured meat', product('red-meat', { energyKj: 550, sugars: 2, saturatedFat: 1, salt: 1, protein: 20 }, { ingredientsText: 'pork, sodium nitrite' }), 3, 'C', 46, 'Poor'],
+  ['organic yogurt', product('general', { energyKj: 260, sugars: 4.7, saturatedFat: 2, protein: 4 }, { organicVerified: true }), 1, 'B', 90, 'Excellent'],
 ] as const)('scores %s', (_name, item, raw, grade, total, verdict) => {
   const score = calculateOpenLabelScore(item)
   expect(score.nutriScore).toMatchObject({ raw, grade })
