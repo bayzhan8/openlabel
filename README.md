@@ -16,6 +16,12 @@ Choose **Compare** on a product, a suggested alternative, or a History entry. Us
 
 Use **Copy link** on Product Detail or Aisle Compare to share the barcode or pair of barcodes. Links don't include your saved records or settings. Results can differ depending on the recipient's preferences, local data, or database availability.
 
+## Read a label photo
+
+If a barcode lookup has no record or lacks required nutrition data, select **Scan label photo (OCR)** on the local product form. Use a sharp photo of the nutrition panel and ingredients. OpenLabel reads English labels on your device, can convert per-serving nutrition to per 100 g or mL when a metric serving size is printed, and shows the raw text for review. Check the numbers and adjust them before saving. If nothing is readable, enter the details manually.
+
+The OCR engine and language data load on demand from the OpenLabel site; the first use needs a connection. The app does not upload the photo or raw text. Only the fields you save are stored.
+
 ## Where the data comes from
 
 Barcodes are looked up in local records and the seven-day cache first, then in Open Food Facts, USDA FoodData Central, Open Products Facts, and optionally UPCitemdb Trial. Later exact barcode matches fill missing fields. If no record is available and a provider fails, the app names the provider and offers **Retry lookup** instead of reporting a definitive miss. You can add a local record in either case. Search uses Open Food Facts and USDA in parallel. See [DATA_ATTRIBUTION.md](DATA_ATTRIBUTION.md) for database licenses and image terms.

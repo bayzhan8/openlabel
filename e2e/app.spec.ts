@@ -248,7 +248,7 @@ test('USDA fallback supplies nutrition and uncatalogued raw ingredient alerts', 
 test('a missing barcode can be scored locally and reopened from persistent history', async ({ page }) => {
   await mockProviders(page)
   const directUpcRequests: string[] = []
-  page.on('request', request => {
+  page.context().on('request', request => {
     if (new URL(request.url()).hostname === 'api.upcitemdb.com') directUpcRequests.push(request.url())
   })
   await scan(page, missing)
@@ -273,6 +273,62 @@ test('a missing barcode can be scored locally and reopened from persistent histo
   await tab(page, 'History')
   await page.getByRole('button', { name: /^My local product/ }).click()
   await expect(title(page, 'My local product')).toBeVisible()
+})
+
+test('reads a synthetic label photo locally, reviews the values, and saves a scored product', async ({ page }) => {
+  const ocrRequests: string[] = []
+  page.on('request', request => {
+    const path = new URL(request.url()).pathname
+    if (/(?:tesseract|worker\.min-|eng\.traineddata\.gz|recognizeLabel-)/.test(path)) ocrRequests.push(path)
+  })
+  await mockProviders(page)
+  await scan(page, missing)
+  const form = page.getByRole('region', { name: 'Add product locally' })
+  const picker = form.getByLabel('Scan label photo (OCR)')
+  await expect(picker).toBeEnabled()
+  expect(ocrRequests).toEqual([])
+  const base64 = await page.evaluate(() => {
+    const canvas = document.createElement('canvas')
+    canvas.width = 1200
+    canvas.height = 930
+    const ctx = canvas.getContext('2d')!
+    ctx.fillStyle = '#fff'
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+    ctx.fillStyle = '#000'
+    ctx.font = '42px sans-serif'
+    const lines = [
+      'Nutrition Facts', 'Serving size 50 g', 'Calories 150', 'Total Fat 4 g', 'Saturated Fat 1 g',
+      'Sodium 150 mg', 'Dietary Fiber 3 g', 'Total Sugars 5 g', 'Protein 5 g',
+      'Ingredients: Oats, gelatin, sugar.', 'Certified Organic',
+    ]
+    lines.forEach((line, index) => ctx.fillText(line, 60, 88 + 72 * index))
+    return canvas.toDataURL('image/png').split(',')[1]
+  })
+  await picker.setInputFiles({ name: 'nutrition-label.png', mimeType: 'image/png', buffer: Buffer.from(base64, 'base64') })
+  await expect(form.getByText('Review the label readings before saving.')).toBeVisible({ timeout: 20_000 })
+  await expect(form.getByText('Converted per-serving amounts to per 100 g using 50 g per serving.')).toBeVisible()
+  for (const [label, value] of [
+    ['Energy (kJ)', '1255.2'], ['Sugars (g)', '10'], ['Saturated fat (g)', '2'],
+    ['Salt (g)', '0.75'], ['Fiber (g)', '6'], ['Protein (g)', '10'],
+    ['Total fat (g)', '8'], ['Serving size', '50 g'], ['Serving quantity (g)', '50'],
+  ]) await expect(form.getByLabel(label, { exact: true })).toHaveValue(value)
+  await expect(form.getByRole('textbox', { name: 'Ingredients', exact: true })).toHaveValue('Oats, gelatin, sugar.')
+  await expect(form.getByLabel('A certified organic label is on the package')).toBeChecked()
+  await form.getByText('Raw OCR text', { exact: true }).click()
+  await expect(form.locator('pre')).toContainText('Nutrition Facts')
+  expect(ocrRequests.some(path => /\/tesseract-[\w-]{8}\.js$/.test(path))).toBe(true)
+  await form.getByLabel('Name', { exact: true }).fill('Label photo cereal')
+  await form.getByLabel('Protein (g)', { exact: true }).fill('11')
+  await form.getByRole('button', { name: 'Save local product' }).click()
+  await expect(title(page, 'Label photo cereal')).toBeVisible()
+  await expect(score(page).locator('.score-value')).toHaveText(/^\d+$/)
+  await expect(page.getByRole('region', { name: 'Ingredient Watch' })).toContainText('Gelatin (E441)')
+  await expect(page.getByRole('row', { name: /Protein/ })).toContainText('11 g')
+  await page.reload()
+  await tab(page, 'History')
+  await page.getByRole('button', { name: /^Label photo cereal/ }).click()
+  await expect(title(page, 'Label photo cereal')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Per serving (50 g)' })).toBeVisible()
 })
 
 test('upstream outage offers retry above the local form and is not called a definitive miss', async ({ page }) => {

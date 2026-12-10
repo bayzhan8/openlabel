@@ -4,9 +4,20 @@ import { defineConfig } from 'vitest/config'
 
 export default defineConfig({
   base: process.env.VITE_BASE_PATH ?? '/',
+  build: {
+    rollupOptions: {
+      output: {
+        assetFileNames: asset => asset.names.includes('eng.traineddata.gz')
+          ? 'assets/ocr-[hash]/eng.traineddata.gz' : 'assets/[name]-[hash][extname]',
+        chunkFileNames: chunk => chunk.moduleIds.some(id => id.includes('/node_modules/tesseract.js/'))
+          ? 'assets/tesseract-[hash].js' : 'assets/[name]-[hash].js',
+      },
+    },
+  },
   plugins: [react(), VitePWA({
     registerType: 'autoUpdate',
     includeAssets: ['icon.svg', 'apple-touch-icon.png'],
+    workbox: { globIgnores: ['**/recognizeLabel-*.js', '**/tesseract*.js', '**/worker.min-*.js'] },
     manifest: {
       name: 'OpenLabel Food Scanner',
       short_name: 'OpenLabel',

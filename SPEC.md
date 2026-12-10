@@ -63,6 +63,11 @@ Default to per 100 g (100 mL for drinks). A positive numeric serving quantity en
 
 Macro Lens is on by default and can be hidden in Settings. Calculate protein density as grams of protein per 100 kcal, and estimate the percentage of calories from protein at 4 kcal per gram. With zero or missing calories or missing protein, report these as unavailable. Use “High protein density” at 10 g/100 kcal and “Good protein” at 5 g/100 kcal. Show the reported NOVA group and flag sugar at 15 g/100 g for solids and 7.5 g/100 mL for beverages. These notes do not affect scoring.
 
+## Label-photo OCR
+Missing and incomplete product forms accept an image of a nutrition or ingredient label. OCR loads on demand, uses the bundled English Tesseract model in a browser worker, and downscales the longest edge to 1,800 pixels before recognition. No photo or recognized text is sent to a server. The worker is terminated after the job; raw recognition is available for review and is not stored in the local record.
+
+The parser reads US per-serving and explicit per-100 g or per-100 mL labels, including the per-100 column in a dual-column table. Convert kcal to kJ at 4.184 kJ per kcal, sodium to salt at 2.5 times the sodium mass, and serving values to per-100 amounts using a positive metric serving quantity. Without a usable quantity, leave serving-based nutrition amounts for manual entry. Prefer total sugars to added sugars; warn when only added sugars are available. Incompatible mass and volume units are not interchanged. Extract the ingredient list and explicit organic claims for review. The user can edit every filled field before saving. Partial or unreadable photos never block manual entry.
+
 ## Form controls
 Use `#85837A` for input, select, and textarea borders. It contrasts at 3.80:1 on white and 3.64:1 on paper. Keep structural card and divider borders at `#D8D6CE`.
 

@@ -40,6 +40,7 @@ mark { color: inherit; background: none; text-decoration: underline; text-decora
 img, video { display: block; max-width: 100%; }
 .stack { display: grid; gap: 1rem; min-width: 0; }
 .stack.compact { gap: 0.4rem; }
+.ocr-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .card { background: var(--white); border: 1px solid var(--line); padding: clamp(0.875rem, 3vw, 1.4rem); min-width: 0; }
 .card > div, .item-button > span { min-width: 0; }
 .actions, .badges { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
