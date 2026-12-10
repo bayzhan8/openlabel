@@ -3,6 +3,7 @@ export type ProductCategory = 'general' | 'beverage' | 'water' | 'fat-oil-nuts-s
 export type RiskTier = 'none' | 'limited' | 'moderate' | 'high'
 export type NutriGrade = 'A' | 'B' | 'C' | 'D' | 'E'
 export type Verdict = 'Excellent' | 'Good' | 'Poor' | 'Bad'
+export type NutritionBasis = 'per100' | 'serving'
 export type FoodFlag = 'gluten' | 'milk' | 'eggs' | 'peanuts' | 'tree-nuts' | 'soy' | 'sesame' | 'shellfish' | 'palm-oil' | 'artificial-sweeteners'
 
 export interface Nutriments {
@@ -32,11 +33,16 @@ export interface NormalizedProduct {
   name?: string
   brand?: string
   quantity?: string
+  servingSize?: string
+  /** In g for mass-based nutrition or mL for volume-based nutrition. */
+  servingQuantityG?: number
   imageUrl?: string
   category?: ProductCategory
   categories?: string[]
   ingredientsText?: string
   additivesTags?: string[]
+  ingredientsAnalysisTags?: string[]
+  labelsTags?: string[]
   allergens?: string[]
   organicLabels?: string[]
   nova?: number
@@ -75,6 +81,9 @@ export interface UserPreferences {
   usdaApiKey?: string
   corsProxyUrl?: string
   flags?: FoodFlag[]
+  showIngredientWatch?: boolean
+  showMacroLens?: boolean
+  nutritionBasis?: NutritionBasis
 }
 export interface ScanHistoryEntry {
   id: string

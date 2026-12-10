@@ -11,7 +11,7 @@ import type { Fetcher, FetchFailure, JsonFetch } from './shared'
 import { lookupUpcItemDb, parseUpcProxyUrl } from './upcItemDb'
 import { lookupUsdaFdc, searchUsdaFdc } from './usdaFdc'
 
-const scalarFields = ['name', 'brand', 'quantity', 'imageUrl', 'category', 'categories', 'organicVerified', 'organicLabels', 'allergens', 'nova'] as const
+const scalarFields = ['name', 'brand', 'quantity', 'imageUrl', 'category', 'categories', 'organicVerified', 'organicLabels', 'allergens', 'ingredientsAnalysisTags', 'labelsTags', 'nova'] as const
 function mergeField<K extends typeof scalarFields[number]>(target: NormalizedProduct, next: NormalizedProduct, key: K) {
   if (target[key] !== undefined || next[key] === undefined) return
   target[key] = next[key]
@@ -20,6 +20,14 @@ function mergeField<K extends typeof scalarFields[number]>(target: NormalizedPro
 
 function merge(target: NormalizedProduct, next: NormalizedProduct) {
   for (const key of scalarFields) mergeField(target, next, key)
+  if (target.servingQuantityG === undefined && (next.servingQuantityG !== undefined || target.servingSize === undefined)) {
+    target.servingSize = next.servingSize
+    target.servingQuantityG = next.servingQuantityG
+    for (const key of ['servingSize', 'servingQuantityG'] as const) {
+      if (next.sources[key]) target.sources[key] = next.sources[key]
+      else delete target.sources[key]
+    }
+  }
   if (!target.ingredientsText && (next.ingredientsText || !target.additivesTags)) {
     for (const key of ['ingredientsText', 'additivesTags'] as const) {
       if (next[key] !== undefined || next.ingredientsText) {

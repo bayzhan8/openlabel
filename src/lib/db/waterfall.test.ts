@@ -44,9 +44,14 @@ it('does not query Search-a-licious when the primary endpoint returns an empty r
 it('short-circuits a complete OFF result and caches across UPC/EAN representations', async () => {
   const fetcher = vi.fn(async () => response({ status: 1, code: upc, product: {
     product_name: 'Test pasta', ingredients_text: 'wheat', nutriments: nutrition, labels_tags: ['en:usda-organic'],
+    serving_size: '1 bowl (30 g)', serving_quantity: '30', ingredients_analysis_tags: ['en:vegetarian'],
   } }))
   const lookup = createProductLookup({ fetcher, storage: storage() })
-  expect((await lookup.lookup(upc)).product).toMatchObject({ name: 'Test pasta', barcode: gtin, organicVerified: true })
+  expect((await lookup.lookup(upc)).product).toMatchObject({
+    name: 'Test pasta', barcode: gtin, organicVerified: true, servingSize: '1 bowl (30 g)', servingQuantityG: 30,
+    labelsTags: ['en:usda-organic'], ingredientsAnalysisTags: ['en:vegetarian'],
+    sources: { servingSize: 'open-food-facts', servingQuantityG: 'open-food-facts', labelsTags: 'open-food-facts', ingredientsAnalysisTags: 'open-food-facts' },
+  })
   expect((await lookup.lookup('0' + upc)).product).toMatchObject({ name: 'Test pasta' })
   expect(fetcher).toHaveBeenCalledTimes(1)
 })
@@ -54,7 +59,7 @@ it('merges nutrition and ingredients from exact USDA results without replacing O
   const fetcher = vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input)
     if (url.includes('openfoodfacts')) return response({ status: 1, code: upc, product: {
-      product_name: 'Priority name', nutriments: { sugars_100g: 0 },
+      product_name: 'Priority name', nutriments: { sugars_100g: 0 }, serving_size: '1 bowl',
     } })
     return response({ foods: [
       { gtinUpc: '012345000058', description: 'Wrong match' },
@@ -65,7 +70,8 @@ it('merges nutrition and ingredients from exact USDA results without replacing O
   const lookup = createProductLookup({ fetcher, storage: storage() })
   expect((await lookup.lookup(upc)).product).toMatchObject({
     name: 'Priority name', ingredientsText: 'oats', nutriments: { energyKj: 836.8, saturatedFat: 2, salt: 0.5, protein: 10, sugars: 0 },
-    sources: { name: 'open-food-facts', ingredientsText: 'usda-fdc', 'nutriments.sugars': 'open-food-facts', 'nutriments.protein': 'usda-fdc' },
+    servingSize: '50 g', servingQuantityG: 50,
+    sources: { name: 'open-food-facts', ingredientsText: 'usda-fdc', 'nutriments.sugars': 'open-food-facts', 'nutriments.protein': 'usda-fdc', servingSize: 'usda-fdc', servingQuantityG: 'usda-fdc' },
   })
   expect(fetcher.mock.calls[1][0]).toContain('api_key=DEMO_KEY')
 })

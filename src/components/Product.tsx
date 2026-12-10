@@ -1,11 +1,13 @@
 import { useState } from 'react'
 import type { ReactNode } from 'react'
 import { additiveSpans } from '../lib/scoring/additives'
+import { macroLens, perServing } from '../lib/scoring/macros'
 import { calculateOpenLabelScore } from '../lib/scoring/openlabel'
 import { matchingFlags } from '../lib/preferences'
 import type { ProviderError } from '../lib/db/waterfall'
-import type { AdditiveMatch, NormalizedProduct, NutriGrade, RiskTier, ScoreBreakdown, UserPreferences } from '../types/product'
+import type { AdditiveMatch, NormalizedProduct, NutritionBasis, Nutriments, NutriGrade, RiskTier, ScoreBreakdown, UserPreferences } from '../types/product'
 import { ProductForm } from './ProductForm'
+import { IngredientWatch } from './IngredientWatch'
 import { ScoreBadge, SourcePills, categoryNames, formatNumber, providerNames, readable } from './shared'
 
 const levels: Record<RiskTier, number> = { high: 0, moderate: 1, limited: 2, none: 3 }
@@ -50,24 +52,48 @@ export function ScoreCard({ score }: { score: ScoreBreakdown }) {
   </section>
 }
 
-interface NutritionRow { label: string; value: number | undefined; amount?: string; low: number; high: number }
+const nutrientRows: { key: keyof Nutriments; label: string; low: number; high: number; format?: (value: number) => string }[] = [
+  { key: 'energyKj', label: 'Energy', low: 335, high: 1675, format: n => `${formatNumber(n / 4.184)} kcal / ${formatNumber(n)} kJ` },
+  { key: 'sugars', label: 'Sugars', low: 5, high: 22.5 },
+  { key: 'saturatedFat', label: 'Saturated fat', low: 1.5, high: 5 },
+  { key: 'salt', label: 'Salt / sodium', low: 0.3, high: 1.5, format: n => `${formatNumber(n)} g / ${formatNumber(n * 400)} mg` },
+  { key: 'fiber', label: 'Fiber', low: 3, high: 6 },
+  { key: 'protein', label: 'Protein', low: 3, high: 10 },
+  { key: 'fvlPercent', label: 'Fruit, vegetables, legumes', low: 40, high: 80, format: n => `${formatNumber(n)}%` },
+]
 function assess(value: number, low: number, high: number) {
   return value <= low ? 'Low' : value >= high ? 'High' : 'Moderate'
 }
-export function Nutrition({ product, score }: { product: NormalizedProduct; score: ScoreBreakdown }) {
-  const n = product.nutriments
-  const rows: NutritionRow[] = [
-    { label: 'Energy', value: n.energyKj, amount: n.energyKj === undefined ? undefined : `${formatNumber(n.energyKj / 4.184)} kcal / ${formatNumber(n.energyKj)} kJ`, low: 335, high: 1675 },
-    { label: 'Sugars', value: n.sugars, amount: n.sugars === undefined ? undefined : `${formatNumber(n.sugars)} g`, low: 5, high: 22.5 },
-    { label: 'Saturated fat', value: n.saturatedFat, amount: n.saturatedFat === undefined ? undefined : `${formatNumber(n.saturatedFat)} g`, low: 1.5, high: 5 },
-    { label: 'Salt / sodium', value: n.salt, amount: n.salt === undefined ? undefined : `${formatNumber(n.salt)} g / ${formatNumber(n.salt * 400)} mg`, low: 0.3, high: 1.5 },
-    { label: 'Fiber', value: n.fiber, amount: n.fiber === undefined ? undefined : `${formatNumber(n.fiber)} g`, low: 3, high: 6 },
-    { label: 'Protein', value: n.protein, amount: n.protein === undefined ? undefined : `${formatNumber(n.protein)} g`, low: 3, high: 10 },
-    { label: 'Fruit, vegetables, legumes', value: n.fvlPercent, amount: n.fvlPercent === undefined ? undefined : `${formatNumber(n.fvlPercent)}%`, low: 40, high: 80 },
-  ]
+function MacroLens({ product, unit }: { product: NormalizedProduct; unit: string }) {
+  const lens = macroLens(product)
+  return <section className="stack compact" aria-labelledby="macro-heading">
+    <h4 id="macro-heading">Macro Lens</h4>
+    <dl className="metadata">
+      <div><dt>Protein / 100 kcal</dt><dd>{lens.proteinPer100Kcal === undefined ? 'Not available' :
+        `${formatNumber(lens.proteinPer100Kcal)} g${lens.proteinTag ? ` · ${lens.proteinTag}` : ''}`}</dd></div>
+      <div><dt>% calories from protein</dt><dd>{lens.proteinCaloriePct === undefined ? 'Not available' : `${formatNumber(lens.proteinCaloriePct)}%`}</dd></div>
+      <div><dt>Processing level</dt><dd>{lens.ultraProcessed ? 'Ultra-processed (NOVA 4)' :
+        product.nova && nova[product.nova] ? `${nova[product.nova]} (NOVA ${product.nova})` : 'Not reported'}</dd></div>
+    </dl>
+    {lens.highSugar && <p className="alert">High sugar: at least {lens.sugarThreshold} g per 100 {unit}.</p>}
+  </section>
+}
+
+export function Nutrition({ product, score, preferences = {} }: { product: NormalizedProduct; score: ScoreBreakdown; preferences?: UserPreferences }) {
+  const [basis, setBasis] = useState<NutritionBasis>()
+  const serving = perServing(product.nutriments, product.servingQuantityG)
+  const showServing = (basis ?? preferences.nutritionBasis) === 'serving' && serving !== undefined
+  const amounts = showServing ? serving : product.nutriments
+  const unit = product.category === 'beverage' || product.category === 'water' ? 'mL' : 'g'
+  const per100Label = `Per 100 ${unit}`
+  const servingLabel = `Per serving (${product.servingSize ?? `${product.servingQuantityG} ${unit}`})`
   const nutri = score.nutriScore
   return <section className="card stack" aria-labelledby="nutrition-heading">
     <h3 id="nutrition-heading">Nutrition</h3>
+    {serving && <div className="nutrition-basis" role="group" aria-label="Nutrition basis">
+      <button aria-pressed={!showServing} onClick={() => setBasis('per100')}>{per100Label}</button>
+      <button aria-pressed={showServing} onClick={() => setBasis('serving')}>{servingLabel}</button>
+    </div>}
     <div className="grade-strip" aria-label={nutri ? `Nutri-Score ${nutri.grade}` : 'Nutri-Score unavailable'}>
       {grades.map((grade, index) => <span key={grade} data-selected={grade === nutri?.grade}
         data-tone={['excellent', 'good', 'limited', 'poor', 'bad'][index]}>{grade}</span>)}
@@ -75,15 +101,18 @@ export function Nutrition({ product, score }: { product: NormalizedProduct; scor
     <p className="mono">{categoryNames[product.category ?? 'general']}{nutri && ` · Raw ${nutri.raw} · N ${nutri.negative} / P ${nutri.positive}`}</p>
     {nutri?.missing.length ? <p>Missing {nutri.missing.map(key => key === 'fvlPercent' ? 'fruit, vegetable and legume share' : 'fiber').join(' and ')} counted as zero in Nutri-Score.</p> : null}
     <table className="nutrient-table">
-      <caption>Per 100 {product.category === 'beverage' || product.category === 'water' ? 'mL' : 'g'}</caption>
+      <caption>{showServing ? servingLabel : per100Label}</caption>
       <thead><tr><th scope="col">Nutrient</th><th scope="col">Amount</th><th scope="col">Level</th></tr></thead>
-      <tbody>{rows.map(({ label, amount, value, low, high }) => {
+      <tbody>{nutrientRows.map(({ key, label, format, low, high }) => {
+        const value = product.nutriments[key]
+        const amount = amounts[key]
         const level = value === undefined ? null : assess(value, low, high)
-        return <tr key={label}><th scope="row">{label}</th><td>{amount ?? '—'}</td><td>{level ?? '—'}
+        return <tr key={key}><th scope="row">{label}</th><td>{amount === undefined ? '—' : format?.(amount) ?? `${formatNumber(amount)} g`}</td><td>{level ?? '—'}
           {value !== undefined && <div className="nutri-meter" aria-hidden="true"><span style={{ width: `${Math.min(100, value / high * 100)}%` }} /></div>}</td></tr>
       })}</tbody>
     </table>
-    <p className="note">Levels describe amounts, not whether a nutrient is good or bad.</p>
+    <p className="note">Levels use values per 100 {unit} and describe amounts, not whether a nutrient is good or bad.</p>
+    {preferences.showMacroLens !== false && <MacroLens product={product} unit={unit} />}
   </section>
 }
 
@@ -159,8 +188,9 @@ export function Product({ barcode, product, preferences, alternatives, saved, to
       <p>Matches your preferences. Check the package before eating.</p>
     </section>}
     <ScoreCard score={score} />
-    <Nutrition product={product} score={score} />
+    <Nutrition product={product} score={score} preferences={preferences} />
     <Additives items={score.additives} />
+    {preferences.showIngredientWatch !== false && <IngredientWatch product={product} />}
     <section className="card stack" aria-labelledby="ingredients-heading">
       <h3 id="ingredients-heading">Ingredients and metadata</h3>
       {allergens.length > 0 && <p><strong>Tagged allergens:</strong> {allergens.join(', ')}</p>}

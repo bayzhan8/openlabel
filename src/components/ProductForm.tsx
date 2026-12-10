@@ -49,6 +49,7 @@ export function ProductForm({ barcode, product, save }: {
       if (ingredientsText) sources.ingredientsText = 'custom'
       else delete sources.ingredientsText
       delete sources.additivesTags
+      delete sources.ingredientsAnalysisTags
       delete sources.allergens
     }
     if (!organicVerified) delete sources.organicLabels
@@ -57,6 +58,7 @@ export function ProductForm({ barcode, product, save }: {
       await save({
         ...product, barcode, name, brand, category: read('category') as ProductCategory, ingredientsText, organicVerified, nutriments, sources,
         additivesTags: ingredientsText === product?.ingredientsText ? product?.additivesTags : undefined,
+        ingredientsAnalysisTags: ingredientsText === product?.ingredientsText ? product?.ingredientsAnalysisTags : undefined,
         allergens: ingredientsText === product?.ingredientsText ? product?.allergens : undefined,
         organicLabels: organicVerified ? product?.organicLabels : undefined,
       })

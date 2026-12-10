@@ -49,6 +49,13 @@ USDA defaults to DEMO_KEY; an optional user key goes only to USDA. Convert real 
 ## Ingredient evidence
 Match known aliases and E-numbers case-insensitively using whole-token boundaries in raw labels and exact normalized structured tags. Recognize Unicode separators, allow common E-number spacing, and deduplicate by canonical ID. The dataset is curated rather than exhaustive; absence of a match is not a safety claim. Cite each E-number's Open Food Facts taxonomy entry and specific scientific or regulatory assessments for major additives. Display any upstream allergen tags independently of user preferences. If any tag's readable name is not present in the ingredient text, flag the text as potentially incomplete.
 
+Ingredient Watch is on by default and can be hidden in Settings. It checks raw ingredient text and upstream additive, ingredient-analysis, and label tags. Show exact raw matches and any matching tags. Distinguish named ingredients from those whose origin or processing depends on the supplier. List reported manufacturer/source labels separately without verifying them. The panel is informational and does not make halal/haram determinations or issue fatwas. Missing text limits the check even when upstream tags are present. No detected matches does not establish that unlisted ingredients are absent.
+
+## Nutrition display and Macro Lens
+Default to per 100 g (100 mL for drinks). A positive numeric serving quantity enables per-serving amounts: multiply each quantity by the serving quantity divided by 100; leave percentage values unchanged. Round only for display, to at most two decimal places. Nutrient levels and scores continue to use per-100 values. Settings can change the default display basis.
+
+Macro Lens is on by default and can be hidden in Settings. Calculate protein density as grams of protein per 100 kcal, and estimate the percentage of calories from protein at 4 kcal per gram. With zero or missing calories or missing protein, report these as unavailable. Use “High protein density” at 10 g/100 kcal and “Good protein” at 5 g/100 kcal. Show the reported NOVA group and flag sugar at 15 g/100 g for solids and 7.5 g/100 mL for beverages. These notes do not affect scoring.
+
 ## Form controls
 Use `#85837A` for input, select, and textarea borders. It contrasts at 3.80:1 on white and 3.64:1 on paper. Keep structural card and divider borders at `#D8D6CE`.
 

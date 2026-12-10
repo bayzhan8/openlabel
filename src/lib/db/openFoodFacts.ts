@@ -5,15 +5,23 @@ import { classify, imageUrl, list, number, record, scale, sourced, strings, text
 import type { JsonFetch } from './shared'
 
 const base = 'https://world.openfoodfacts.org'
-const fields = 'code,product_name,product_name_en,brands,quantity,image_front_url,ingredients_text,ingredients_text_en,additives_tags,allergens_tags,categories_tags,labels_tags,nova_group,nutriments,nutriscore'
+const fields = 'code,product_name,product_name_en,brands,quantity,serving_size,serving_quantity,serving_quantity_unit,image_front_url,ingredients_text,ingredients_text_en,additives_tags,ingredients_analysis_tags,allergens_tags,categories_tags,labels_tags,nova_group,nutriments,nutriscore'
 const certifications = new Set(['en:usda-organic', 'en:eu-organic', 'en:canada-organic', 'en:ab-agriculture-biologique', 'en:japanese-organic-jas', 'en:soil-association-organic'])
 
 function factsProduct(product: Record<string, unknown>, gtin: string, source: 'open-food-facts' | 'open-products-facts'): NormalizedProduct | null {
   const categories = strings(product.categories_tags)
   const labels = strings(product.labels_tags)
+  const analysis = strings(product.ingredients_analysis_tags)
   const allergens = strings(product.allergens_tags)
   const organicLabels = labels.filter(label => certifications.has(label))
   const nova = number(product.nova_group)
+  const category = classify(categories)
+  const servingSize = text(product.serving_size)
+  const serving = number(product.serving_quantity)
+  const servingUnit = text(product.serving_quantity_unit)?.toLowerCase() ??
+    servingSize?.match(/\d\s*(ml|g)\b/i)?.[1].toLowerCase()
+  const basisUnit = category === 'beverage' || category === 'water' ? 'ml' : 'g'
+  const servingQuantityG = serving && (!servingUnit || servingUnit === basisUnit) ? serving : undefined
   const n = record(product.nutriments)
   const nutri2023 = record(record(record(product.nutriscore)['2023']).data)
   return sourced(gtin, source, {
@@ -21,10 +29,14 @@ function factsProduct(product: Record<string, unknown>, gtin: string, source: 'o
     brand: text(product.brands) ?? (strings(product.brands).map(tag => tag.replace(/^[a-z]{2}:/, '').replaceAll('-', ' ')).join(', ') || undefined),
     quantity: text(product.quantity),
     imageUrl: imageUrl(product.image_front_url),
-    category: classify(categories),
+    servingSize: servingSize ?? (servingQuantityG ? `${servingQuantityG} ${basisUnit === 'ml' ? 'mL' : 'g'}` : undefined),
+    servingQuantityG,
+    category,
     categories: categories.length ? categories : undefined,
     ingredientsText: text(product.ingredients_text_en) ?? text(product.ingredients_text),
     additivesTags: Array.isArray(product.additives_tags) && product.additives_tags.length ? strings(product.additives_tags) : undefined,
+    ingredientsAnalysisTags: analysis.length ? analysis : undefined,
+    labelsTags: labels.length ? labels : undefined,
     allergens: allergens.length ? allergens : undefined,
     nova: nova && Number.isInteger(nova) && nova <= 4 ? nova : undefined,
     organicLabels: organicLabels.length ? organicLabels : undefined,

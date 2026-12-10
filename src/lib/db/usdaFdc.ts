@@ -15,7 +15,7 @@ const servingKeys: Record<string, [keyof Nutriments, number]> = {
   fiber: ['fiber', 1], sugars: ['sugars', 1], saturatedFat: ['saturatedFat', 1], sodium: ['salt', 0.0025],
 }
 
-function nutrients(food: Record<string, unknown>): Nutriments {
+function nutrients(food: Record<string, unknown>, serving?: number): Nutriments {
   const result: Nutriments = {}
   for (const raw of list(food.foodNutrients)) {
     const item = record(raw)
@@ -26,9 +26,7 @@ function nutrients(food: Record<string, unknown>): Nutriments {
     const value = scale(number(item.value ?? item.amount), factor)
     if (value !== undefined && (result[key] === undefined || id === '1062')) result[key] = value
   }
-  const serving = number(food.servingSize)
-  const unit = text(food.servingSizeUnit)?.toLowerCase()
-  if (!serving || !unit || !['g', 'grm', 'ml', 'mlt'].includes(unit)) return result
+  if (!serving) return result
   const label = record(food.labelNutrients)
   for (const [source, [target, factor]] of Object.entries(servingKeys)) {
     if (result[target] !== undefined) continue
@@ -75,13 +73,21 @@ export async function lookupUsdaFdc(code: NormalizedBarcode, get: JsonFetch, api
 function usdaProduct(food: Record<string, unknown>, gtin: string) {
   const ingredientsText = text(food.ingredients)
   const category = text(food.brandedFoodCategory) ?? text(food.foodCategory)
+  const serving = number(food.servingSize)
+  const unit = text(food.servingSizeUnit)
+  const normalizedUnit = unit?.toLowerCase()
+  const measure = ['g', 'grm'].includes(normalizedUnit ?? '') ? 'g' :
+    ['ml', 'mlt'].includes(normalizedUnit ?? '') ? 'mL' : undefined
+  const servingQuantityG = serving && measure ? serving : undefined
   return sourced(gtin, 'usda-fdc', {
     name: text(food.description),
     brand: text(food.brandName) ?? text(food.brandOwner),
     quantity: text(food.packageWeight) ?? text(food.packageSize),
+    servingSize: serving && unit ? `${serving} ${measure ?? unit}` : undefined,
+    servingQuantityG,
     category: classify(category, ingredientsText),
     ingredientsText,
-    nutriments: nutrients(food),
+    nutriments: nutrients(food, servingQuantityG),
   })
 }
 

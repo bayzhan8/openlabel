@@ -65,6 +65,20 @@ export function Settings({ preferences, update, exportHistory, clearCache }: {
           }} /> {flag.name}
       </label>)}</div>
     </section>
+    <section className="card stack" aria-labelledby="product-display-heading">
+      <h3 id="product-display-heading">Product display</h3>
+      <label className="check-row"><input type="checkbox" checked={preferences.showIngredientWatch !== false}
+        onChange={event => void update({ ...preferences, showIngredientWatch: event.target.checked })} /> Show Ingredient Watch</label>
+      <label className="check-row"><input type="checkbox" checked={preferences.showMacroLens !== false}
+        onChange={event => void update({ ...preferences, showMacroLens: event.target.checked })} /> Show Fitness / Macro Lens</label>
+      <label>Default nutrition basis
+        <select value={preferences.nutritionBasis ?? 'per100'}
+          onChange={event => void update({ ...preferences, nutritionBasis: event.target.value === 'serving' ? 'serving' : 'per100' })}>
+          <option value="per100">Per 100 g / mL</option>
+          <option value="serving">Per serving</option>
+        </select>
+      </label>
+    </section>
     <section className="card stack" aria-labelledby="weights-heading"><h3 id="weights-heading">Score weights</h3>
       <p>Weights are normalized to 100%. Score caps still apply. All zero uses the defaults.</p>
       <div className="field-grid weight-grid">{(['nutrition', 'additives', 'organic'] as const).map(key => <label key={key}>

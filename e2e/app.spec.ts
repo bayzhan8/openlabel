@@ -13,6 +13,7 @@ const facts = {
   code: main, product_name: 'Test cereal', brands: 'Example Foods', quantity: '300 g',
   ingredients_text: 'Oats, milk, Red 40.', additives_tags: ['en:e129'], allergens_tags: ['en:milk'],
   nova_group: 4, categories_tags: ['en:breakfast-cereals'], nutriments: nutrition,
+  serving_size: '30 g', serving_quantity: 30,
 }
 const alternate = { code: alternative, product_name: 'Plain whole oats', ingredients_text: 'Whole oats', nutriments: nutrition }
 const usda = {
@@ -22,7 +23,7 @@ const usda = {
     { nutrientId: 1093, value: 400 }, { nutrientId: 1003, value: 20 },
   ],
 }
-async function mockProviders(page: Page) {
+async function mockProviders(page: Page, product: typeof facts & { labels_tags?: string[] } = facts) {
   await page.route('**/registerSW.js', route => route.fulfill({ contentType: 'text/javascript', body: '' }))
   await page.route(/^https:\/\/(?:world\.open(?:food|products)facts\.org|api\.nal\.usda\.gov|api\.upcitemdb\.com)\//, async route => {
     const url = new URL(route.request().url())
@@ -31,7 +32,7 @@ async function mockProviders(page: Page) {
       if (url.pathname === '/cgi/search.pl') return fulfill({ products: [facts] })
       if (url.pathname === '/api/v2/search') return fulfill({ products: [facts, alternate] })
       const code = url.pathname.split('/').at(-1)?.replace('.json', '').replace(/^0+/, '')
-      if (code === main) return fulfill({ status: 1, product: facts })
+      if (code === main) return fulfill({ status: 1, product })
       if (code === alternative) return fulfill({ status: 1, product: alternate })
       return fulfill({ status: 0 }, 404)
     }
@@ -58,6 +59,72 @@ async function scan(page: Page, barcode: string) {
 
 const score = (page: Page) => page.getByRole('region', { name: 'OpenLabel score' })
 const title = (page: Page, name: string) => page.getByRole('heading', { name, exact: true })
+
+test('Ingredient Watch reports exact text and tags separately from source labels', async ({ page }) => {
+  await mockProviders(page, {
+    ...facts, ingredients_text: 'Pork fat, Gelatine, Wine, Oats.', additives_tags: ['en:e120'],
+    labels_tags: ['en:halal'],
+  })
+  await scan(page, main)
+  const watch = page.getByRole('region', { name: 'Ingredient Watch' })
+  await expect(watch.locator('q')).toHaveText(['Pork fat', 'Wine', 'Gelatine'])
+  await expect(watch).toContainText('Listed ingredient')
+  await expect(watch).toContainText('Check source')
+  await expect(watch).toContainText('Database tags: en:e120')
+  await expect(watch).toContainText('Labelled by manufacturer/source: Halal-labeled')
+})
+
+test('Ingredient Watch warns when tags are available but ingredient text is missing', async ({ page }) => {
+  await mockProviders(page, { ...facts, ingredients_text: '', additives_tags: ['en:e120'] })
+  await scan(page, main)
+  const watch = page.getByRole('region', { name: 'Ingredient Watch' })
+  await expect(watch).toContainText('Ingredient list not provided by database — cannot check for unlisted ingredients')
+  await expect(watch).toContainText('Carmine (E120)')
+  await expect(watch).not.toContainText('No watched')
+})
+
+test('nutrient amounts change with serving basis without changing the levels or Macro Lens', async ({ page }) => {
+  await mockProviders(page, { ...facts, nutriments: { ...nutrition, sugars_100g: 16 } })
+  await scan(page, main)
+  const sugars = page.getByRole('row', { name: /Sugars/ })
+  const macro = page.getByRole('region', { name: 'Macro Lens' })
+  const serving = page.getByRole('button', { name: 'Per serving (30 g)', exact: true })
+  await expect(sugars).toContainText('16 g')
+  await expect(macro).toContainText('Protein / 100 kcal')
+  await expect(macro).toContainText('15.12%')
+  await expect(macro).toContainText('Ultra-processed (NOVA 4)')
+  await serving.click()
+  await expect(serving).toHaveAttribute('aria-pressed', 'true')
+  await expect(sugars).toContainText('4.8 g')
+  await expect(sugars).toContainText('Moderate')
+  await expect(macro).toContainText('High sugar: at least 15 g per 100 g.')
+  await page.getByRole('button', { name: 'Per 100 g', exact: true }).click()
+  await expect(sugars).toContainText('16 g')
+})
+
+test('display settings persist on reload and apply to the next product', async ({ page }) => {
+  await mockProviders(page)
+  await tab(page, 'Settings')
+  await page.getByLabel('Show Ingredient Watch').uncheck()
+  await page.getByLabel('Show Fitness / Macro Lens').uncheck()
+  await page.getByLabel('Default nutrition basis').selectOption('serving')
+  await tab(page, 'Scan')
+  await scan(page, main)
+  await expect(page.getByRole('button', { name: 'Per serving (30 g)' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(title(page, 'Ingredient Watch')).toHaveCount(0)
+  await expect(title(page, 'Macro Lens')).toHaveCount(0)
+  await page.reload()
+  await tab(page, 'Settings')
+  await expect(page.getByLabel('Default nutrition basis')).toHaveValue('serving')
+  await expect(page.getByLabel('Show Ingredient Watch')).not.toBeChecked()
+  await expect(page.getByLabel('Show Fitness / Macro Lens')).not.toBeChecked()
+  await page.getByLabel('Show Ingredient Watch').check()
+  await page.getByLabel('Show Fitness / Macro Lens').check()
+  await tab(page, 'Scan')
+  await scan(page, main)
+  await expect(page.getByRole('region', { name: 'Ingredient Watch' })).toContainText('No watched animal-derived or alcohol ingredients detected in listed text.')
+  await expect(title(page, 'Macro Lens')).toBeVisible()
+})
 
 test('manual scan shows nutrition, raw and structured additives, and better alternatives', async ({ page }) => {
   await mockProviders(page)
