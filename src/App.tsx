@@ -35,7 +35,7 @@ export default function App() {
   const [route, setRoute] = useState(() => parseUrlState(new URL(window.location.href)))
   const [detail, setDetail] = useState<Detail | null>(null)
   const [slots, setSlots] = useState<[CompareSlot, CompareSlot]>([{}, {}])
-  const [preferences, setPreferences] = useState<UserPreferences>({})
+  const [preferences, setPreferences] = useState(() => storage.getMirroredPreferences() ?? {})
   const [entries, setEntries] = useState<ScanHistoryEntry[]>([])
   const [saved, setSaved] = useState(new Set<string>())
   const [searchState, setSearchState] = useState<SearchState>({ term: '', pending: false, results: [], searched: false })
@@ -46,18 +46,24 @@ export default function App() {
   const searchVersion = useRef(0)
   const products = useRef(new Map<string, NormalizedProduct>())
   const seeds = useRef(new Map<string, NormalizedProduct>())
-  const prefRef = useRef<UserPreferences>({})
+  const prefRef = useRef(preferences)
 
   useEffect(() => {
     let ignore = false
-    void Promise.all([storage.getPreferences(), storage.getHistory(), storage.getSaved()]).then(([prefs, list, bookmarks]) => {
-      if (ignore) return
+    const initialPreferences = prefRef.current
+    void storage.getPreferences().then(prefs => {
+      if (ignore || prefRef.current !== initialPreferences) return
       prefRef.current = prefs
       setPreferences(prefs)
+    }).catch(() => {
+      if (!ignore) setWarning('Could not load settings on this device.')
+    })
+    void Promise.all([storage.getHistory(), storage.getSaved()]).then(([list, bookmarks]) => {
+      if (ignore) return
       setEntries(list)
       setSaved(new Set(bookmarks))
     }).catch(() => {
-      if (!ignore) setWarning('Local storage is unavailable. Scans still work, but changes will not be saved.')
+      if (!ignore) setWarning('Local history and bookmarks are unavailable. Scans still work.')
     })
     return () => { ignore = true }
   }, [])
@@ -200,9 +206,10 @@ export default function App() {
   }
 
   async function updatePreferences(next: UserPreferences) {
+    const saving = storage.setPreferences(next)
     prefRef.current = next
     setPreferences(next)
-    try { await storage.setPreferences(next) } catch { setWarning('Could not save settings on this device.') }
+    try { await saving } catch { setWarning('Could not save settings on this device.') }
   }
 
   function search(term: string) {

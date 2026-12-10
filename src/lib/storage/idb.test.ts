@@ -6,7 +6,21 @@ import { createLabelStorage } from './idb'
 const product: NormalizedProduct = { barcode: '00036000291452', name: 'Cache item', nutriments: {}, sources: {} }
 let n = 0
 const storage = () => createLabelStorage(`test-${++n}`)
-afterEach(() => vi.restoreAllMocks())
+afterEach(() => {
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+function mirror() {
+  const values = new Map<string, string>()
+  const localStorage = {
+    getItem: vi.fn((key: string) => values.get(key) ?? null),
+    setItem: vi.fn((key: string, value: string) => { values.set(key, value) }),
+    removeItem: vi.fn((key: string) => values.delete(key)),
+  }
+  vi.stubGlobal('window', { localStorage })
+  return localStorage
+}
 
 it('keeps cache freshness separate from custom products', async () => {
   const db = storage()
@@ -34,6 +48,40 @@ it('has usable empty defaults', async () => {
   expect(await db.getCachedProduct(product.barcode)).toBeUndefined()
   expect(await db.getPreferences()).toEqual({})
   expect(await db.getHistory()).toEqual([])
+})
+
+it('restores the latest toggle even when IndexedDB aborts the write', async () => {
+  const db = createLabelStorage('interrupted')
+  const previous = { showExposureNotes: true, showMacroLens: false }
+  await db.setPreferences(previous)
+  const local = mirror()
+  const put = IDBObjectStore.prototype.put
+  vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementationOnce(function (this: IDBObjectStore, ...args) {
+    const request = put.apply(this, args)
+    this.transaction.abort()
+    return request
+  })
+
+  const next = { ...previous, showExposureNotes: false }
+  const saving = db.setPreferences(next)
+  expect(local.setItem).toHaveBeenCalledTimes(1)
+  expect(await createLabelStorage('interrupted').getPreferences()).toEqual(next)
+  await saving
+
+  vi.unstubAllGlobals()
+  expect(await createLabelStorage('interrupted').getPreferences()).toEqual(previous)
+})
+
+it('falls back to IndexedDB when the mirror is unreadable or cannot be updated', async () => {
+  const local = mirror()
+  const db = createLabelStorage('fallback')
+  await db.setPreferences({ showExposureNotes: true })
+  local.getItem.mockReturnValueOnce('invalid JSON')
+  expect(await db.getPreferences()).toEqual({ showExposureNotes: true })
+
+  local.setItem.mockImplementationOnce(() => { throw new Error('Storage quota exceeded') })
+  await db.setPreferences({ showExposureNotes: false })
+  expect(await createLabelStorage('fallback').getPreferences()).toEqual({ showExposureNotes: false })
 })
 
 it('removes individual history entries, bookmarks, and only the lookup cache', async () => {

@@ -9,6 +9,32 @@ interface CacheRecord {
 
 export function createLabelStorage(name = 'openlabel') {
   let connection: Promise<IDBDatabase> | undefined
+  const preferencesKey = `${name}:preferences`
+
+  function getMirroredPreferences(): UserPreferences | undefined {
+    try {
+      const raw = window.localStorage.getItem(preferencesKey)
+      const value = raw === null ? undefined : JSON.parse(raw)
+      return value && typeof value === 'object' && !Array.isArray(value) ? value : undefined
+    } catch {
+      return undefined
+    }
+  }
+
+  function mirrorPreferences(preferences: UserPreferences): boolean {
+    try {
+      const local = window.localStorage
+      try {
+        local.setItem(preferencesKey, JSON.stringify(preferences))
+        return true
+      } catch {
+        local.removeItem(preferencesKey)
+      }
+    } catch {
+      return false
+    }
+    return false
+  }
 
   function open(): Promise<IDBDatabase> {
     if (connection) return connection
@@ -64,11 +90,17 @@ export function createLabelStorage(name = 'openlabel') {
       const record: CacheRecord = { product, expiresAt: now + CACHE_TTL_MS }
       await transaction('cache', 'readwrite', store => store.put(record, product.barcode))
     },
+    getMirroredPreferences,
     async getPreferences(): Promise<UserPreferences> {
-      return (await transaction('preferences', 'readonly', store => store.get('current'))) ?? {}
+      return getMirroredPreferences() ?? (await transaction('preferences', 'readonly', store => store.get('current'))) ?? {}
     },
     async setPreferences(preferences: UserPreferences) {
-      await transaction('preferences', 'readwrite', store => store.put(preferences, 'current'))
+      const mirrored = mirrorPreferences(preferences)
+      try {
+        await transaction('preferences', 'readwrite', store => store.put(preferences, 'current'))
+      } catch (error) {
+        if (!mirrored) throw error
+      }
     },
     async getHistory(): Promise<ScanHistoryEntry[]> {
       const entries: ScanHistoryEntry[] = await transaction('history', 'readonly', store => store.getAll())
