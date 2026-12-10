@@ -12,10 +12,10 @@ export function GoalStrip({ goal, update }: { goal: Goal; update: (goal: Goal) =
   </div>
 }
 
-export function ScoreGoal({ goal, update }: { goal?: Goal; update: (goal: Goal) => void }) {
-  return <label>Scoring goal
-    <select value={goal ?? 'general'} onChange={event => update(event.target.value as Goal)}>
-      {Object.entries(goalNames).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-    </select>
-  </label>
+export function ScoreGoal({ goal, update, compact = false }: { goal?: Goal; update: (goal: Goal) => void; compact?: boolean }) {
+  const select = <select aria-label={compact ? 'Scoring goal' : undefined} value={goal ?? 'general'}
+    onChange={event => update(event.target.value as Goal)}>
+    {Object.entries(goalNames).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+  </select>
+  return compact ? select : <label>Scoring goal{select}</label>
 }

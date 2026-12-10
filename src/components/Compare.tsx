@@ -2,7 +2,6 @@ import { useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { normalizeBarcode } from '../lib/barcode'
 import { categoryExposure } from '../lib/scoring/exposure'
-import { goalNames } from '../lib/scoring/goals'
 import { hyperpalatable } from '../lib/scoring/hyperpalatable'
 import { ingredientWatch } from '../lib/scoring/ingredientWatch'
 import { macroLens } from '../lib/scoring/macros'
@@ -46,7 +45,7 @@ function nutrient(label: string, key: keyof Nutriments, direction?: 1 | -1): Row
     text: ({ product, unit }) => {
       const n = product.nutriments[key]
       if (n === undefined) return '—'
-      return key === 'energyKj' ? `${formatNumber(n / 4.184)} kcal / 100 ${unit}` : `${formatNumber(n)} g / 100 ${unit}`
+      return key === 'energyKj' ? `${formatNumber(Math.round(n / 4.184))} kcal / 100 ${unit}` : `${formatNumber(n)} g / 100 ${unit}`
     },
     rank: direction && (({ product }) => {
       const n = product.nutriments[key]
@@ -87,7 +86,7 @@ function Metric({ row, data }: { row: Row; data: (Data | undefined)[] }) {
   const amounts = data.map(value => comparable && value ? row.amount?.(value) : undefined)
   const showBars = amounts.every(value => value !== undefined && Number.isFinite(value) && value >= 0)
   const max = Math.max(0, ...amounts.map(value => value ?? 0))
-  return <div className="compare-metric" role="group" aria-label={row.label}>
+  return <div className={row.label === 'Energy' ? 'compare-metric energy-metric' : 'compare-metric'} role="group" aria-label={row.label}>
     <div className="metric-values mono">
       <span className={winner === 0 ? 'win-txt' : undefined}><span className="sr-only">Product A: </span>{a ? row.text(a) : '—'}</span>
       <span className="metric-label">{row.label}</span>
@@ -196,11 +195,10 @@ export function Compare({ slots, preferences, entries, search, open, swap, pick,
     <header className="stack compact">
       <div className="compare-toolbar">
         <button onClick={back}>← Back</button>
-        <GoalSelect goal={goal} update={updateGoal} />
+        <GoalSelect goal={goal} update={updateGoal} compact />
         <CopyLink />
       </div>
       <h2>Aisle Compare</h2>
-      <p className="note">Scoring goal: {goalNames[goal]}</p>
     </header>
     <div className="compare-split">
       {slotCard(0)}

@@ -67,7 +67,7 @@ export function ScoreCard({ score }: { score: ScoreBreakdown }) {
 }
 
 const nutrientRows: { key: keyof Nutriments; label: string; low: number; high: number; format?: (value: number) => string }[] = [
-  { key: 'energyKj', label: 'Energy', low: 335, high: 1675, format: n => `${formatNumber(n / 4.184)} kcal / ${formatNumber(n)} kJ` },
+  { key: 'energyKj', label: 'Energy', low: 335, high: 1675, format: n => `${formatNumber(Math.round(n / 4.184))} kcal / ${formatNumber(n)} kJ` },
   { key: 'sugars', label: 'Sugars', low: 5, high: 22.5 },
   { key: 'saturatedFat', label: 'Saturated fat', low: 1.5, high: 5 },
   { key: 'salt', label: 'Salt / sodium', low: 0.3, high: 1.5, format: n => `${formatNumber(n)} g / ${formatNumber(n * 400)} mg` },

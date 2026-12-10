@@ -137,6 +137,7 @@ summary .badge { margin-left: 0.4rem; }
 .goal-strip button { padding: 0.2rem; font-size: 0.75rem; line-height: 1.2; overflow-wrap: normal; }
 .score-head .badge, .badge[data-tone] { background: var(--tone-bg, var(--white)); }
 .macro-strip { padding: 0.75rem; background: var(--well); }
+.macro-strip dd { text-transform: none; }
 .macro-strip h4, .signal-detail h4 { margin: 0; }
 .alternative-list li { padding-block: 0.7rem; border-top: 1px solid var(--line); }
 .signals { padding-block: 0.75rem 0.25rem; }
@@ -157,7 +158,7 @@ summary .badge { margin-left: 0.4rem; }
 .signal-detail ul:not(.item-list) { margin: 0; padding-inline-start: 1.2rem; }
 .evidence-list li + li { border-top: 1px solid var(--line); padding-top: 0.45rem; }
 .evidence-list a { margin-top: 0.2rem; }
-.compare-toolbar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: end; gap: 0.45rem; }
+.compare-toolbar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.45rem; }
 .compare-toolbar select { padding-inline: 0.35rem; font-size: 0.875rem; }
 .compare-toolbar button { padding-inline: 0.45rem; font-size: 0.875rem; }
 .compare-toolbar > .stack { display: contents; }
@@ -181,6 +182,7 @@ summary .badge { margin-left: 0.4rem; }
 .compare-metric + .compare-metric { border-top: 1px solid var(--line); }
 .metric-values { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 6.7rem) minmax(0, 1fr); align-items: center;
   gap: 0.4rem; font-size: clamp(0.6875rem, 2.7vw, 0.8125rem); overflow-wrap: anywhere; }
+.energy-metric .metric-values { grid-template-columns: minmax(0, 1fr) 4rem minmax(0, 1fr); }
 .metric-values > :last-child { text-align: right; }
 .metric-label { justify-self: center; background: var(--well); text-align: center; padding: 0.2rem 0.35rem; overflow-wrap: normal; line-height: 1.2; }
 .win-txt { color: var(--good); font-weight: 700; }
@@ -205,6 +207,6 @@ summary .badge { margin-left: 0.4rem; }
   .camera { aspect-ratio: 16 / 6; }
   .nutrient-table { font-size: 0.875rem; }
   .compare-card-top { grid-template-columns: 48px minmax(0, 1fr); gap: 0.55rem; }
-  .compare-toolbar > label { justify-self: center; }
+  .compare-toolbar > select { width: auto; justify-self: center; }
   .alternative-list li { grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; }
 }
