@@ -47,7 +47,7 @@ export function ExposureNotes({ product }: { product: NormalizedProduct }) {
       </> : <p>{result.status === 'no' ? 'No — no combination meets the research thresholds.' :
         result.reason === 'liquid' ? 'Unknown — this solid-food definition was not designed for drinks or infant formula.' :
           'Unknown — cannot be computed from the available nutrition data.'}</p>}
-      <p className="note"><a href="https://hdl.handle.net/1808/29721" target="_blank" rel="noreferrer">Fazzino et al. (2019)</a> used nutrient combinations, not an addiction test. Food addiction remains an active research question.</p>
+      <p className="note"><a href="https://pubmed.ncbi.nlm.nih.gov/31689013/" target="_blank" rel="noreferrer">Fazzino et al. (2019)</a> used nutrient combinations, not an addiction test. Food addiction remains an active research question.</p>
     </div>
   </section>
 }

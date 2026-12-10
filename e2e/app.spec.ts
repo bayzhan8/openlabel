@@ -21,7 +21,7 @@ const alternate = { code: alternative, product_name: 'Plain whole oats', ingredi
 test('shows informational exposure findings, compare rows and a persistent display setting at 390 px', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   const product = {
-    ...facts, product_name: 'Chocolate rice cereal', ingredients_text: 'Rice, sugar, cocoa powder',
+    ...facts, product_name: 'Chocolate rice cereal with crunchy toasted wholegrain flakes and unsweetened cocoa powder', ingredients_text: 'Rice, sugar, cocoa powder',
     packaging_materials_tags: ['en:plastic'],
     packagings: [{ shape: 'en:brick' }],
     nutriments: { ...nutrition, fat_100g: 12, sugars_100g: 24, carbohydrates_100g: 60 },
@@ -35,11 +35,19 @@ test('shows informational exposure findings, compare rows and a persistent displ
   await expect(panel.getByText('Lead and cadmium', { exact: true })).toBeVisible()
   await expect(panel.getByText('Category-level guidance, not a test of this product.', { exact: true })).toHaveCount(2)
   await expect(panel.getByText(/Fat \+ simple sugars:.*25\.9/)).toBeVisible()
+  await expect(panel.getByRole('link', { name: 'Fazzino et al. (2019)' })).toHaveAttribute('href', 'https://pubmed.ncbi.nlm.nih.gov/31689013/')
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
 
   await page.goto(`./?compare=${main},${alternative}`)
-  await expect(page.getByRole('row', { name: 'Hyperpalatable Yes Unknown' })).toBeVisible()
+  await expect(page.getByRole('row', { name: 'Hyper-palatable Yes Unknown' })).toBeVisible()
   await expect(page.getByRole('row', { name: 'Packaging Plastic, Carton Unavailable' })).toBeVisible()
+  await expect(page.getByRole('row', { name: 'Category guidance Arsenic (rice); Lead & cadmium (cocoa) None matched' })).toBeVisible()
+  const compareName = page.getByRole('button', { name: product.product_name, exact: true })
+  await expect(compareName).toHaveAttribute('title', product.product_name)
+  expect(await compareName.locator('span').evaluate(node => {
+    const height = parseFloat(getComputedStyle(node).lineHeight)
+    return node.clientHeight <= Math.ceil(height * 3) && node.scrollHeight > node.clientHeight
+  })).toBe(true)
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
 
   await tab(page, 'Settings')
@@ -51,8 +59,13 @@ test('shows informational exposure findings, compare rows and a persistent displ
   await tab(page, 'Settings')
   await expect(toggle).not.toBeChecked()
   await page.goto(`./?barcode=${main}`)
-  await expect(title(page, 'Chocolate rice cereal')).toBeVisible()
+  await expect(title(page, product.product_name)).toBeVisible()
   await expect(panel).toHaveCount(0)
+  await page.goto(`./?compare=${main},${alternative}`)
+  await expect(page.getByRole('row', { name: /^OpenLabel Score/ })).toBeVisible()
+  for (const name of ['Hyper-palatable', 'Packaging', 'Category guidance']) {
+    await expect(page.getByRole('rowheader', { name })).toHaveCount(0)
+  }
 })
 const usda = {
   dataType: 'Branded', gtinUpc: fallback, description: 'USDA cured pork', brandOwner: 'Test Deli', ingredients: 'Pork, sodium nitrite',
@@ -62,7 +75,11 @@ const usda = {
   ],
 }
 async function mockProviders(page: Page, product: typeof facts & { labels_tags?: string[] } = facts, path = './') {
-  await page.route('**/registerSW.js', route => route.fulfill({ contentType: 'text/javascript', body: '' }))
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator.serviceWorker, 'register', {
+      value: () => Promise.reject(new Error('Service worker registration disabled for mocked providers')),
+    })
+  })
   await page.route(/^https:\/\/(?:world\.open(?:food|products)facts\.org|api\.nal\.usda\.gov|api\.upcitemdb\.com)\//, async route => {
     const url = new URL(route.request().url())
     const fulfill = (json: unknown, status = 200) => route.fulfill({ status, json, headers: { 'access-control-allow-origin': '*' } })
@@ -452,8 +469,11 @@ test('persisted goal changes the score and reasons and follows the product into 
   await page.getByLabel('Scoring goal').selectOption('muscle-gain')
   await expect(score(page).locator('.score-value')).toHaveText('43')
   await expect(reasons).toContainText('Protein per 100 kcal limits')
-  await expect(reasons.getByRole('link', { name: 'Controlled trial' })).toHaveCount(1)
+  await expect(reasons.getByRole('link', { name: 'Controlled trial' })).toHaveAttribute('href', 'https://pubmed.ncbi.nlm.nih.gov/31105044/')
   await expect(reasons.getByRole('link', { name: 'Observational' })).toHaveCount(2)
+  await expect(reasons.getByRole('listitem').filter({ hasText: 'Protein per 100 kcal limits' })).toContainText('OpenLabel’s own thresholds')
+  await expect(reasons.getByRole('listitem').filter({ hasText: 'Protein per 100 kcal limits' }).getByRole('link', { name: 'Public health guideline' })).toBeVisible()
+  await expect(reasons.getByRole('link', { name: 'Expert classification' })).toHaveCount(0)
   await page.reload()
   await expect(page.getByLabel('Scoring goal')).toHaveValue('muscle-gain')
   await page.getByRole('region', { name: 'Better alternatives' }).getByRole('button', { name: 'Compare with Plain whole oats' }).click()

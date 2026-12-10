@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { normalizeBarcode } from '../lib/barcode'
+import { categoryExposure } from '../lib/scoring/exposure'
 import { goalNames } from '../lib/scoring/goals'
 import { hyperpalatable } from '../lib/scoring/hyperpalatable'
 import { ingredientWatch } from '../lib/scoring/ingredientWatch'
@@ -70,8 +71,12 @@ const rows: Row[] = [
     return `${direct} listed · ${watch.flags.length - direct} check source${watch.ingredientTextMissing ? ' · No ingredient text' : ''}`
   } },
   { label: 'Organic', text: ({ product }) => product.organicVerified ? 'Yes' : 'No', rank: ({ product }) => Number(!!product.organicVerified) },
-  { label: 'Hyperpalatable', text: ({ product }) => ({ yes: 'Yes', no: 'No', unknown: 'Unknown' })[hyperpalatable(product).status] },
+]
+
+const exposureRows: Row[] = [
+  { label: 'Hyper-palatable', text: ({ product }) => ({ yes: 'Yes', no: 'No', unknown: 'Unknown' })[hyperpalatable(product).status] },
   { label: 'Packaging', text: ({ product }) => product.packagingMaterials?.join(', ') || 'Unavailable' },
+  { label: 'Category guidance', text: ({ product }) => categoryExposure(product).map(note => note.summary).join('; ') || 'None matched' },
 ]
 
 function Picker({ slot, entries, search, preferences, pick, cancel }: {
@@ -126,6 +131,7 @@ export function Compare({ slots, preferences, entries, search, open, swap, pick 
   const active = editing === undefined ? !slots[0].barcode ? 0 : !slots[1].barcode ? 1 : null : editing
   const data = slots.map(({ product }) => product ? compareData(product, preferences) : undefined)
   const [a, b] = data
+  const visibleRows = preferences.showExposureNotes === false ? rows : [...rows, ...exposureRows]
   return <div className="stack">
     <header className="card stack"><h2>Aisle Compare</h2>
       <p>Scoring goal: {goalNames[preferences.goal ?? 'general']}</p>
@@ -140,14 +146,14 @@ export function Compare({ slots, preferences, entries, search, open, swap, pick 
         const { barcode, product, pending, failed } = slots[index]
         return <th scope="col" key={label}><div className="stack compact">
           <span className="mono">Product {label}</span>
-          {product ? <><button className="compare-product" onClick={() => open(barcode!)}>{product.name ?? 'Unnamed product'}</button>
+          {product ? <><button className="compare-product" title={product.name} onClick={() => open(barcode!)}><span>{product.name ?? 'Unnamed product'}</span></button>
             {product.brand && <span>{product.brand}</span>}</> :
             <span role={pending ? 'status' : undefined}>{pending ? 'Looking up…' : barcode ? failed ? 'Lookup incomplete' : 'Product not found' : 'Not selected'}</span>}
           {barcode && <span className="mono">{barcode}</span>}
           <button aria-label={`Change product ${label}`} onClick={() => setEditing(index === 0 ? 0 : 1)}>Change</button>
         </div></th>
       })}</tr></thead>
-      <tbody>{rows.map(row => {
+      <tbody>{visibleRows.map(row => {
         const comparable = a && b && (!row.sameBasis || a.unit === b.unit)
         const left = comparable ? row.rank?.(a) : null
         const right = comparable ? row.rank?.(b) : null
@@ -159,6 +165,7 @@ export function Compare({ slots, preferences, entries, search, open, swap, pick 
         </td>)}</tr>
       })}</tbody>
     </table>
+    {preferences.showExposureNotes !== false && <p className="note">Category guidance is not a test of either product. Exposure notes do not affect the score.</p>}
     <p className="note">Green marks differences where a direction is shown, not a dietary or safety recommendation. Nutrition amounts are only highlighted against the same units. Organic means verified by the listed data.</p>
   </div>
 }

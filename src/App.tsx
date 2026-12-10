@@ -3,6 +3,7 @@ import { History, Search } from './components/Browse'
 import type { SearchState } from './components/Browse'
 import { Compare } from './components/Compare'
 import type { CompareSlot } from './components/Compare'
+import { ReleaseNotice } from './components/ReleaseNotice'
 import { Product } from './components/Product'
 import { Scan } from './components/Scan'
 import { Settings } from './components/Settings'
@@ -229,6 +230,7 @@ export default function App() {
   }
 
   return <>
+    <ReleaseNotice />
     <header className="site-header"><div className="site-inner">
       <div className="wordmark"><span className="brand-mark" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 20 20" fill="none">
         <path d="M2 7V2h5m6 0h5v5m0 6v5h-5m-6 0H2v-5m4-6v6m3-6v6m3-6v6m2-6v6" stroke="currentColor" strokeWidth="1.5" /></svg></span>

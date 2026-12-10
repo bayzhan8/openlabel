@@ -16,8 +16,9 @@ export default defineConfig({
   },
   plugins: [react(), VitePWA({
     registerType: 'autoUpdate',
+    injectRegister: false,
     includeAssets: ['icon.svg', 'apple-touch-icon.png'],
-    workbox: { globIgnores: ['**/recognizeLabel-*.js', '**/tesseract*.js', '**/worker.min-*.js'] },
+    workbox: { skipWaiting: true, clientsClaim: true, globIgnores: ['**/recognizeLabel-*.js', '**/tesseract*.js', '**/worker.min-*.js'] },
     manifest: {
       name: 'OpenLabel Food Scanner',
       short_name: 'OpenLabel',

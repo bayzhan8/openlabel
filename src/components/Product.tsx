@@ -24,8 +24,8 @@ const nova: Record<number, string> = {
 }
 
 function citationName(url: string) {
-  if (url.includes('openfoodfacts.org')) return 'Open Food Facts'
-  if (url.includes('efsa.') || url.includes('10.2903')) return 'EFSA'
+  if (url.includes('openfoodfacts.org') || url.includes('openfoodfacts/openfoodfacts-server/')) return 'Open Food Facts'
+  if (url.includes('efsa.') || url.includes('10.2903') || url.includes('pmc.ncbi.nlm.nih.gov')) return 'EFSA'
   if (url.includes('iarc.') || url.includes('monographs.')) return 'IARC'
   if (url.includes('who.int') || url.includes('fao.org')) return 'WHO / JECFA'
   if (url.includes('fda.gov')) return 'FDA'

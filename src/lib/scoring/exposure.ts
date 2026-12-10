@@ -13,17 +13,17 @@ export const packagingNotes: Record<string, { text: string; source: string; url:
 
 const notes = {
   arsenic: {
-    id: 'arsenic', title: 'Inorganic arsenic',
+    id: 'arsenic', title: 'Inorganic arsenic', summary: 'Arsenic (rice)',
     text: 'Rice and rice products can contain inorganic arsenic; FDA has an action level for infant rice cereal.',
     source: 'FDA', url: 'https://www.fda.gov/food/environmental-contaminants-food/arsenic-food',
   },
   mercury: {
-    id: 'mercury', title: 'Mercury',
+    id: 'mercury', title: 'Mercury', summary: 'Mercury (fish)',
     text: 'Mercury levels vary by fish species and type; FDA and EPA publish fish choices for children and people who are pregnant or breastfeeding.',
     source: 'FDA / EPA', url: 'https://www.epa.gov/mercury/guidelines-eating-fish-contain-mercury',
   },
   'cocoa-metals': {
-    id: 'cocoa-metals', title: 'Lead and cadmium',
+    id: 'cocoa-metals', title: 'Lead and cadmium', summary: 'Lead & cadmium (cocoa)',
     text: 'Lead and cadmium have been measured at varying levels in cocoa and dark chocolate.',
     source: 'FDA', url: 'https://www.fda.gov/food/environmental-contaminants-food/lead-food-and-foodwares',
   },

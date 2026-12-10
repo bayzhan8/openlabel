@@ -1,4 +1,6 @@
 import { expect, test } from '@playwright/test'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 
 test('opens the food scanner and serves its install manifest', async ({ page, request }) => {
   await page.goto('./')
@@ -35,4 +37,43 @@ test('reopens the installed app shell offline', async ({ page, context }) => {
   await context.setOffline(true)
   await page.reload()
   await expect(page.getByRole('heading', { name: 'OpenLabel' })).toBeVisible()
+})
+
+test('activates a new release on foreground and reloads only on request', async ({ page, baseURL }) => {
+  const upstream = new URL(baseURL!)
+  let release = 'a'
+  const server = createServer(async (req, res) => {
+    try {
+      const url = new URL(req.url!, upstream)
+      const response = await fetch(url)
+      res.writeHead(response.status, { 'content-type': response.headers.get('content-type') ?? '', 'cache-control': 'no-cache' })
+      if (url.pathname.endsWith('/sw.js')) {
+        res.end((await response.text()).replace(/(url:"index\.html",revision:")[^"]+/, `$1release-${release}`))
+      } else if (url.pathname === upstream.pathname || url.pathname === upstream.pathname + 'index.html') {
+        res.end((await response.text()).replace('<html lang="en">', `<html lang="en" data-release="${release}">`))
+      } else {
+        res.end(Buffer.from(await response.arrayBuffer()))
+      }
+    } catch {
+      res.end()
+    }
+  })
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve))
+  try {
+    await page.goto(`http://127.0.0.1:${(server.address() as AddressInfo).port}${upstream.pathname}`)
+    await expect.poll(() => page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true)
+    await expect(page.getByText('New version')).toHaveCount(0)
+    await page.getByLabel('Enter barcode').fill('3017620422003')
+    release = 'b'
+    await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    await expect(page.getByText('New version')).toBeVisible()
+    await expect(page.locator('html')).toHaveAttribute('data-release', 'a')
+    await expect(page.getByLabel('Enter barcode')).toHaveValue('3017620422003')
+    await page.getByRole('button', { name: 'Reload', exact: true }).click()
+    await expect(page.locator('html')).toHaveAttribute('data-release', 'b')
+    await expect(page.getByText('New version')).toHaveCount(0)
+  } finally {
+    server.closeAllConnections()
+    await new Promise<void>(resolve => server.close(() => resolve()))
+  }
 })

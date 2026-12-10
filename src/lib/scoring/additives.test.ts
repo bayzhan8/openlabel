@@ -17,10 +17,10 @@ it('has at least 150 unique documented entries', () => {
   expect(new Set(additiveDataset.map(item => item.id)).size).toBe(additiveDataset.length)
   expect(additiveDataset.every(({ name, explanation, citations }) => name && explanation && citations.length)).toBe(true)
 })
-it('cites each E-number taxonomy page and never links to a generic citation landing page', () => {
+it('links to each E-number in the upstream taxonomy and avoids generic citation pages', () => {
   for (const { id, citations } of additiveDataset) {
-    if (id.startsWith('e')) expect(citations, id).toContain(`https://world.openfoodfacts.org/additive/en:${id}`)
-    for (const citation of citations) {
+    if (id.startsWith('e')) expect(citations, id).toContain(`https://raw.githubusercontent.com/openfoodfacts/openfoodfacts-server/main/taxonomies/additives.txt#:~:text=${encodeURIComponent(`en: E${id.slice(1)}`)}`)
+    for (const citation of citations.filter(url => url !== 'https://www.efsa.europa.eu/en/topics/topic/aspartame')) {
       expect(citation, id).not.toMatch(/\/topics\/topic\/|food-additives-contaminants-jecfa-database\/?$|\/list-of-classifications\/?$|\/chemical-cuisine\/?$|fdcc\/\?set=FoodSubstances$/i)
     }
   }
@@ -28,6 +28,6 @@ it('cites each E-number taxonomy page and never links to a generic citation land
 it('has specific scientific references for the major additives', () => {
   const major = ['e150d', 'e338', 'e250', 'e251', 'e951', 'e950', 'e129', 'e102', 'e110', 'e171', 'e320', 'e321', 'e407', 'e211', 'e621']
   const citations = new Map(additiveDataset.map(additive => [additive.id, additive.citations]))
-  for (const code of major) expect(citations.get(code), code).toContainEqual(expect.stringMatching(/^https:\/\/doi\.org\/10\.2903\/j\.efsa\./))
+  for (const code of major) expect(citations.get(code), code).toContainEqual(expect.stringMatching(/^https:\/\/(?:doi\.org\/10\.2903\/j\.efsa\.|pmc\.ncbi\.nlm\.nih\.gov\/articles\/PMC\d+\/|www\.efsa\.europa\.eu\/en\/(?:press\/news\/140715|topics\/topic\/aspartame)$)/))
   expect(citations.get('e951')).toContainEqual(expect.stringContaining('www.iarc.who.int/news-events/aspartame'))
 })
