@@ -23,7 +23,7 @@ const usda = {
     { nutrientId: 1093, value: 400 }, { nutrientId: 1003, value: 20 },
   ],
 }
-async function mockProviders(page: Page, product: typeof facts & { labels_tags?: string[] } = facts) {
+async function mockProviders(page: Page, product: typeof facts & { labels_tags?: string[] } = facts, path = './') {
   await page.route('**/registerSW.js', route => route.fulfill({ contentType: 'text/javascript', body: '' }))
   await page.route(/^https:\/\/(?:world\.open(?:food|products)facts\.org|api\.nal\.usda\.gov|api\.upcitemdb\.com)\//, async route => {
     const url = new URL(route.request().url())
@@ -45,7 +45,7 @@ async function mockProviders(page: Page, product: typeof facts & { labels_tags?:
     }
     return fulfill({}, 404)
   })
-  await page.goto('./')
+  await page.goto(path)
 }
 
 async function tab(page: Page, name: string) {
@@ -59,6 +59,91 @@ async function scan(page: Page, barcode: string) {
 
 const score = (page: Page) => page.getByRole('region', { name: 'OpenLabel score' })
 const title = (page: Page, name: string) => page.getByRole('heading', { name, exact: true })
+
+async function captureClipboard(page: Page) {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: {
+      writeText: async (href: string) => sessionStorage.setItem('clipboard', href),
+    } })
+  })
+}
+
+test('product deep link opens directly and Copy link copies the current URL', async ({ page }) => {
+  await captureClipboard(page)
+  await mockProviders(page, facts, `./?barcode=${main}`)
+  await expect(title(page, 'Test cereal')).toBeVisible()
+  await page.getByRole('button', { name: 'Copy link' }).click()
+  await expect(page.getByRole('status')).toHaveText('Copied')
+  expect(await page.evaluate(() => sessionStorage.getItem('clipboard'))).toBe(page.url())
+  await page.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new Error('Clipboard blocked')) })
+  await page.getByRole('button', { name: 'Copy link' }).click()
+  await expect(page.getByLabel('Copy this link manually')).toHaveValue(page.url())
+  await page.getByRole('button', { name: 'Back to Scan' }).click()
+  await expect(page.getByLabel('Enter barcode')).toBeVisible()
+  expect(new URL(page.url()).search).toBe('')
+})
+
+test('alternative Compare opens both products and browser back and forward restore each screen at 390 px', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await mockProviders(page)
+  await scan(page, main)
+  await expect(page.getByRole('region', { name: 'Better alternatives' })).toContainText(/\+\d+ pts/)
+  await page.getByRole('button', { name: 'Compare with Plain whole oats' }).click()
+  const table = page.getByRole('table', { name: 'Products side by side' })
+  await expect(title(page, 'Aisle Compare')).toBeVisible()
+  await expect(table.getByRole('columnheader').nth(1)).toContainText('Test cereal')
+  await expect(table.getByRole('columnheader').nth(2)).toContainText('Plain whole oats')
+  expect(new URL(page.url()).search).toBe(`?compare=${main},${alternative.padStart(14, '0')}`)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+  await page.goBack()
+  await expect(title(page, 'Test cereal')).toBeVisible()
+  expect(new URL(page.url()).search).toBe(`?barcode=${main}`)
+  await page.goBack()
+  await expect(page.getByLabel('Enter barcode')).toBeVisible()
+  expect(new URL(page.url()).search).toBe('')
+  await page.goForward()
+  await expect(title(page, 'Test cereal')).toBeVisible()
+  await page.goForward()
+  await expect(table.getByRole('columnheader').nth(2)).toContainText('Plain whole oats')
+})
+
+test('comparison deep link allows copying, swapping, and opening an individual product', async ({ page }) => {
+  await captureClipboard(page)
+  await mockProviders(page, facts, `./?compare=${main},${alternative}`)
+  const table = page.getByRole('table', { name: 'Products side by side' })
+  await expect(table.getByRole('columnheader').nth(1)).toContainText('Test cereal')
+  await expect(table.getByRole('columnheader').nth(2)).toContainText('Plain whole oats')
+  await page.getByRole('button', { name: 'Swap' }).click()
+  await expect(table.getByRole('columnheader').nth(1)).toContainText('Plain whole oats')
+  expect(new URL(page.url()).search).toBe(`?compare=${alternative},${main}`)
+  await page.getByRole('button', { name: 'Copy link' }).click()
+  await expect(page.getByRole('status')).toHaveText('Copied')
+  expect(await page.evaluate(() => sessionStorage.getItem('clipboard'))).toBe(page.url())
+  await table.getByRole('button', { name: 'Plain whole oats' }).click()
+  await expect(title(page, 'Plain whole oats')).toBeVisible()
+  await page.getByRole('button', { name: 'Back to compare' }).click()
+  await expect(table.getByRole('columnheader').nth(1)).toContainText('Plain whole oats')
+})
+
+test('compare from history supports the manual barcode picker and live search in either slot', async ({ page }) => {
+  await mockProviders(page)
+  await scan(page, main)
+  await expect(title(page, 'Test cereal')).toBeVisible()
+  await page.getByRole('button', { name: 'Compare', exact: true }).click()
+  await expect(title(page, 'Pick product B')).toBeVisible()
+  await tab(page, 'History')
+  await page.getByRole('button', { name: 'Compare', exact: true }).click()
+  const picker = page.getByRole('region', { name: 'Pick product B' })
+  await picker.getByLabel('Enter barcode').fill(alternative)
+  await picker.getByRole('button', { name: 'Use barcode' }).click()
+  const table = page.getByRole('table', { name: 'Products side by side' })
+  await expect(table.getByRole('columnheader').nth(2)).toContainText('Plain whole oats')
+  await table.getByRole('button', { name: 'Change product A' }).click()
+  await page.getByLabel('Product name or brand').fill('cereal')
+  await page.getByRole('region', { name: 'Pick product A' }).getByRole('button', { name: 'Search', exact: true }).click()
+  await page.getByRole('list', { name: 'Search results' }).getByRole('button', { name: /USDA cured pork/ }).click()
+  await expect(table.getByRole('columnheader').nth(1)).toContainText('USDA cured pork')
+})
 
 test('Ingredient Watch reports exact text and tags separately from source labels', async ({ page }) => {
   await mockProviders(page, {
@@ -140,11 +225,11 @@ test('manual scan shows nutrition, raw and structured additives, and better alte
   await expect(page.getByRole('link', { name: 'EFSA', exact: true })).toBeVisible()
   await expect(page.locator('mark')).toHaveText('Red 40')
   await expect(title(page, 'Better alternatives')).toBeVisible()
-  await page.getByRole('button', { name: /Plain whole oats/ }).click()
+  await page.getByRole('button', { name: 'Inspect Plain whole oats' }).click()
   await expect(title(page, 'Plain whole oats')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(title(page, 'Test cereal')).toBeVisible()
-  await page.getByRole('button', { name: /Plain whole oats/ }).click()
+  await page.getByRole('button', { name: 'Inspect Plain whole oats' }).click()
   await page.getByRole('button', { name: 'Back to product' }).click()
   await expect(title(page, 'Test cereal')).toBeVisible()
 })

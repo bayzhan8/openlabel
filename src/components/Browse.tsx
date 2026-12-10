@@ -41,9 +41,9 @@ export function Search({ state, update, search, open, preferences }: {
   </div>
 }
 
-export function History({ entries, bookmarks, open, toggle, remove, clear }: {
+export function History({ entries, bookmarks, open, compare, toggle, remove, clear }: {
   entries: ScanHistoryEntry[]; bookmarks: Set<string>; open: (barcode: string) => void;
-  toggle: (barcode: string) => void; remove: (id: string) => void; clear: () => void
+  compare: (barcode: string) => void; toggle: (barcode: string) => void; remove: (id: string) => void; clear: () => void
 }) {
   const [savedOnly, setSavedOnly] = useState(false)
   const [query, setQuery] = useState('')
@@ -66,6 +66,7 @@ export function History({ entries, bookmarks, open, toggle, remove, clear }: {
               {entry.score == null ? 'No score' : `${entry.score}/100`}</span>
           </button>
           <div className="actions history-actions">
+            <button onClick={() => compare(entry.barcode)}>Compare</button>
             <button aria-pressed={bookmarks.has(entry.barcode)} onClick={() => toggle(entry.barcode)}>{bookmarks.has(entry.barcode) ? 'Remove bookmark' : 'Bookmark'}</button>
             <button onClick={() => remove(entry.id)} aria-label={`Delete ${entry.name ?? entry.barcode} from history`}>Delete</button>
           </div>

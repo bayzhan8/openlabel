@@ -142,13 +142,17 @@ it('filters out the scanned product, duplicates, and malformed alternatives', as
     expect(new URL(String(input)).searchParams.get('categories_tags')).toBe('en:cereal')
     return response({ products: [
       { code: '0' + upc, product_name: 'Original' },
-      { code: '96385074', product_name: 'Other' },
+      { code: '96385074', product_name: 'Other', ingredients_text: 'Oats', nutriments: nutrition },
       { code: '00000096385074', product_name: 'Other duplicated' },
       { code: 'bad', product_name: 'Invalid' },
     ] })
   })
   const lookup = createProductLookup({ fetcher, storage: storage() })
-  expect(await lookup.alternatives('en:cereal', gtin)).toMatchObject([{ name: 'Other' }])
+  expect(await lookup.alternatives({
+    barcode: gtin, categories: ['en:cereal'], ingredientsText: 'Sodium nitrite',
+    nutriments: { energyKj: 420, sugars: 3, saturatedFat: 0, salt: 0, protein: 5 },
+    sources: { categories: 'open-food-facts' },
+  })).toMatchObject([{ product: { name: 'Other' }, delta: expect.any(Number) }])
 })
 it('searches OFF and USDA and deduplicates their normalized hits by barcode', async () => {
   const fetcher = vi.fn(async (input: RequestInfo | URL) => {

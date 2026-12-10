@@ -1,6 +1,7 @@
 import { normalizeBarcode } from '../barcode'
 import type { NormalizedBarcode } from '../barcode'
-import type { NormalizedProduct } from '../../types/product'
+import type { NormalizedProduct, ScoreWeights } from '../../types/product'
+import { calculateOpenLabelScore } from '../scoring/openlabel'
 import { classify, imageUrl, list, number, record, scale, sourced, strings, text } from './shared'
 import type { JsonFetch } from './shared'
 
@@ -100,9 +101,28 @@ export async function searchOpenFoodFacts(term: string, get: JsonFetch) {
   return searchProducts(list(response.hits))
 }
 
-export async function alternativesOpenFoodFacts(category: string, exclude: string, get: JsonFetch) {
-  if (!category.trim()) return []
-  const params = new URLSearchParams({ categories_tags: category, page_size: '24', fields })
-  const response = record(await get(`${base}/api/v2/search?${params}`))
-  return searchProducts(list(response.products), normalizeBarcode(exclude)?.gtin)
+export interface BetterAlternative {
+  product: NormalizedProduct
+  delta: number
+}
+
+export async function fetchBetterAlternatives(product: NormalizedProduct, get: JsonFetch, weights?: ScoreWeights): Promise<BetterAlternative[]> {
+  const score = calculateOpenLabelScore(product, weights).total
+  if (product.sources.categories !== 'open-food-facts' || score === null || score >= 75) return []
+  const categories = [...new Set((product.categories ?? []).map(tag => tag.trim()).filter(Boolean).reverse())]
+  const seen = new Set<string>()
+  const results: BetterAlternative[] = []
+  for (const category of categories) {
+    const params = new URLSearchParams({ categories_tags: category, page_size: '24', fields })
+    const response = record(await get(`${base}/api/v2/search?${params}`))
+    for (const candidate of searchProducts(list(response.products), normalizeBarcode(product.barcode)?.gtin)) {
+      if (seen.has(candidate.barcode)) continue
+      const candidateScore = calculateOpenLabelScore(candidate, weights).total
+      if (candidateScore === null || candidateScore <= score) continue
+      seen.add(candidate.barcode)
+      results.push({ product: candidate, delta: candidateScore - score })
+    }
+    if (results.length >= 4) break
+  }
+  return results.sort((a, b) => b.delta - a.delta).slice(0, 4)
 }

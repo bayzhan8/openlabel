@@ -13,7 +13,7 @@ const product: NormalizedProduct = {
   nutriments: { energyKj: 400, sugars: 0, saturatedFat: 1, salt: 0.2, protein: 4 },
   sources: { name: 'open-food-facts' },
 }
-const handlers = { toggle: vi.fn(), refresh: vi.fn(), save: vi.fn(), open: vi.fn() }
+const handlers = { toggle: vi.fn(), refresh: vi.fn(), save: vi.fn(), open: vi.fn(), compare: vi.fn() }
 
 it('shows the cap, allergen tags, raw ingredient matches, metadata and citations', () => {
   render(<Product barcode={product.barcode} product={product} preferences={{ flags: ['milk', 'sesame'] }}

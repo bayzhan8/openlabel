@@ -4,10 +4,12 @@ import { additiveSpans } from '../lib/scoring/additives'
 import { macroLens, perServing } from '../lib/scoring/macros'
 import { calculateOpenLabelScore } from '../lib/scoring/openlabel'
 import { matchingFlags } from '../lib/preferences'
+import type { BetterAlternative } from '../lib/db/openFoodFacts'
 import type { ProviderError } from '../lib/db/waterfall'
 import type { AdditiveMatch, NormalizedProduct, NutritionBasis, Nutriments, NutriGrade, RiskTier, ScoreBreakdown, UserPreferences } from '../types/product'
 import { ProductForm } from './ProductForm'
 import { IngredientWatch } from './IngredientWatch'
+import { CopyLink } from './CopyLink'
 import { ScoreBadge, SourcePills, categoryNames, formatNumber, providerNames, readable } from './shared'
 
 const levels: Record<RiskTier, number> = { high: 0, moderate: 1, limited: 2, none: 3 }
@@ -146,10 +148,10 @@ function IngredientText({ text, additives }: { text: string; additives: Additive
   return <p>{parts}</p>
 }
 
-export function Product({ barcode, product, preferences, alternatives, saved, toggle, refresh, save, open, providerErrors = [] }: {
-  barcode: string; product: NormalizedProduct | null; preferences: UserPreferences; alternatives: NormalizedProduct[];
+export function Product({ barcode, product, preferences, alternatives, saved, toggle, refresh, save, open, compare, providerErrors = [] }: {
+  barcode: string; product: NormalizedProduct | null; preferences: UserPreferences; alternatives: BetterAlternative[];
   saved: boolean; toggle: () => void; refresh: () => void; save: (product: NormalizedProduct) => Promise<void>;
-  open: (product: NormalizedProduct) => void; providerErrors?: ProviderError[]
+  open: (product: NormalizedProduct) => void; compare: (alternative?: NormalizedProduct) => void; providerErrors?: ProviderError[]
 }) {
   const [imageFailed, setImageFailed] = useState(false)
   if (!product) return <div className="stack">
@@ -159,6 +161,7 @@ export function Product({ barcode, product, preferences, alternatives, saved, to
         <p className="alert" role="alert">Upstream lookup incomplete — {providerErrors.map(({ source }) => providerNames[source]).join(', ')} returned an error or timed out.</p>
         <div className="actions"><button onClick={refresh}>Retry lookup</button></div>
       </> : <><h2>Product not found</h2><p>No product data was available for this barcode.</p></>}
+      <CopyLink />
     </div>
     <ProductForm barcode={barcode} product={null} save={save} />
   </div>
@@ -179,6 +182,8 @@ export function Product({ barcode, product, preferences, alternatives, saved, to
         <p className="mono">{barcode}</p><SourcePills product={product} />
       </div>
       <div className="actions product-actions">
+        <button onClick={() => compare()}>Compare</button>
+        <CopyLink />
         <button aria-pressed={saved} onClick={toggle}>{saved ? 'Remove bookmark' : 'Bookmark'}</button>
         <button onClick={refresh}>Refresh</button>
       </div>
@@ -204,9 +209,13 @@ export function Product({ barcode, product, preferences, alternatives, saved, to
     {alternatives.length > 0 && <section className="card stack" aria-labelledby="alternatives-heading">
       <h3 id="alternatives-heading">Better alternatives</h3>
       <p>Higher-scoring products in the same category.</p>
-      <ul className="item-list">{alternatives.map(item => <li key={item.barcode}>
-        <button className="item-button" onClick={() => open(item)}><span>{item.name}</span>
-          <ScoreBadge score={calculateOpenLabelScore(item, preferences.weights)} /></button>
+      <ul className="item-list">{alternatives.map(({ product: item, delta }) => <li key={item.barcode} className="card stack compact">
+        <strong>{item.name}</strong>
+        <div className="badges"><ScoreBadge score={calculateOpenLabelScore(item, preferences.weights)} /><span className="mono">+{delta} pts</span></div>
+        <div className="actions">
+          <button aria-label={`Inspect ${item.name}`} onClick={() => open(item)}>Inspect</button>
+          <button aria-label={`Compare with ${item.name}`} onClick={() => compare(item)}>Compare</button>
+        </div>
       </li>)}</ul>
     </section>}
     {(score.total === null || Object.values(product.sources).includes('custom')) &&

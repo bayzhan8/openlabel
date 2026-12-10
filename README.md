@@ -10,6 +10,12 @@ OpenLabel scores food from 0 to 100. By default, nutrition is worth 60 points, a
 
 Ingredient alerts are a prompt to check the package, not an allergy safety check. Product Detail lists tagged allergens even when no preferences are set and flags ingredient text that does not mention a tag. Additive entries link to their Open Food Facts taxonomy pages and, for major additives, specific scientific or regulatory reviews. A score is not medical advice.
 
+## Compare and share
+
+Choose **Compare** on a product, a suggested alternative, or a History entry. Use a barcode, recent history, or search to fill either slot. Aisle Compare shows scores, nutrients, additives, and ingredient evidence side by side. Better alternatives start in the most specific available Open Food Facts category and must score higher under your current settings.
+
+Use **Copy link** on Product Detail or Aisle Compare to share the barcode or pair of barcodes. Links don't include your saved records or settings. Results can differ depending on the recipient's preferences, local data, or database availability.
+
 ## Where the data comes from
 
 Barcodes are looked up in local records and the seven-day cache first, then in Open Food Facts, USDA FoodData Central, Open Products Facts, and optionally UPCitemdb Trial. Later exact barcode matches fill missing fields. If no record is available and a provider fails, the app names the provider and offers **Retry lookup** instead of reporting a definitive miss. You can add a local record in either case. Search uses Open Food Facts and USDA in parallel. See [DATA_ATTRIBUTION.md](DATA_ATTRIBUTION.md) for database licenses and image terms.

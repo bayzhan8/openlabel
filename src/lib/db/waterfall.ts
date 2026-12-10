@@ -1,10 +1,10 @@
-import type { DatabaseSource, NormalizedProduct, Nutriments, UserPreferences } from '../../types/product'
+import type { DatabaseSource, NormalizedProduct, Nutriments, ScoreWeights, UserPreferences } from '../../types/product'
 import { normalizeBarcode } from '../barcode'
 import type { BarcodeFormat } from '../barcode'
 import { calculateNutriScore } from '../scoring/nutriscore'
 import { createLabelStorage } from '../storage/idb'
 import type { LabelStorage } from '../storage/idb'
-import { alternativesOpenFoodFacts, lookupOpenFoodFacts, searchOpenFoodFacts } from './openFoodFacts'
+import { fetchBetterAlternatives, lookupOpenFoodFacts, searchOpenFoodFacts } from './openFoodFacts'
 import { lookupOpenProductsFacts } from './openProductsFacts'
 import { makeJsonFetch } from './shared'
 import type { Fetcher, FetchFailure, JsonFetch } from './shared'
@@ -119,6 +119,6 @@ export function createProductLookup({
       }
       return [...results.values()]
     },
-    alternatives: (category: string, exclude: string) => alternativesOpenFoodFacts(category, exclude, get),
+    alternatives: (product: NormalizedProduct, weights?: ScoreWeights) => fetchBetterAlternatives(product, get, weights),
   }
 }
