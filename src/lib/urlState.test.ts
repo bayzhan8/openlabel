@@ -3,7 +3,7 @@ import { buildUrlState, parseUrlState } from './urlState'
 
 const url = (path: string) => new URL(path, 'https://example.org')
 const a = '3017620422003'
-const b = '3068320115153'
+const b = '3068320055008'
 
 it.each(['/', '/openlabel/'])('round-trips product and comparison links under %s', path => {
   const product = { kind: 'product', barcode: a } as const

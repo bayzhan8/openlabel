@@ -8,7 +8,7 @@ const base: NormalizedProduct = {
   nutriments: { energyKj: 420, sugars: 3, saturatedFat: 0, salt: 0, protein: 5 },
 }
 const weights = { nutrition: 0, additives: 100, organic: 0 }
-const codes = ['96385074', '3068320115153', '5449000000996', '036000291452']
+const codes = ['96385074', '3068320055008', '5449000000996', '036000291452']
 const candidate = (code: string, ingredients_text = 'Oats') => ({
   code, product_name: code, ingredients_text,
   nutriments: { 'energy-kj_100g': 420, sugars_100g: 3, 'saturated-fat_100g': 0, salt_100g: 0, proteins_100g: 5 },

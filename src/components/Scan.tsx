@@ -5,7 +5,7 @@ import { decodePhoto, requestCamera, startDecoder } from '../lib/scanner'
 import type { ScanResult } from '../lib/scanner'
 
 const samples = [
-  ['Nutella', '3017620422003'], ['Coca-Cola', '5449000000996'], ['Evian', '3068320115153'], ['Cheerios', '0016000275287'],
+  ['Nutella', '3017620422003'], ['Coca-Cola', '5449000000996'], ['Evian', '3068320055008'], ['Cheerios', '0016000275287'],
 ]
 
 export function Scan({ onScan }: { onScan: (result: ScanResult) => void }) {

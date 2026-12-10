@@ -3,7 +3,8 @@ import type { Page } from '@playwright/test'
 
 const main = '3017620422003'
 const fallback = '036000291452'
-const missing = '3068320115153'
+const missing = '2999999999991'
+const evian = '3068320055008'
 const alternative = '96385074'
 const nutrition = {
   'energy-kj_100g': 1550, sugars_100g: 1, 'saturated-fat_100g': 1.2,
@@ -34,6 +35,7 @@ async function mockProviders(page: Page, product: typeof facts & { labels_tags?:
       const code = url.pathname.split('/').at(-1)?.replace('.json', '').replace(/^0+/, '')
       if (code === main) return fulfill({ status: 1, product })
       if (code === alternative) return fulfill({ status: 1, product: alternate })
+      if (code === evian) return fulfill({ status: 1, product: { code: evian, product_name: 'Evian 500ml' } })
       return fulfill({ status: 0 }, 404)
     }
     if (url.host === 'api.nal.usda.gov') {
@@ -67,6 +69,12 @@ async function captureClipboard(page: Page) {
     } })
   })
 }
+
+test('the Evian sample opens the Evian 500ml product', async ({ page }) => {
+  await mockProviders(page)
+  await page.getByRole('button', { name: 'Evian', exact: true }).click()
+  await expect(title(page, 'Evian 500ml')).toBeVisible()
+})
 
 test('product deep link opens directly and Copy link copies the current URL', async ({ page }) => {
   await captureClipboard(page)

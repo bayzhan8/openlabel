@@ -12,7 +12,7 @@ const a: NormalizedProduct = {
   nutriments: { energyKj: 418.4, sugars: 1, saturatedFat: 0, salt: 0, protein: 10, fiber: 5 }, sources: {},
 }
 const b: NormalizedProduct = {
-  ...a, barcode: '3068320115153', name: 'Glazed cereal', ingredientsText: 'Sugar, ham, gelatin, sodium nitrite', nova: 4,
+  ...a, barcode: '3068320055008', name: 'Glazed cereal', ingredientsText: 'Sugar, ham, gelatin, sodium nitrite', nova: 4,
   nutriments: { ...a.nutriments, sugars: 12, protein: 3, fiber: 5 },
 }
 const hooks = { search: vi.fn(), pick: vi.fn(), open: vi.fn(), swap: vi.fn() }

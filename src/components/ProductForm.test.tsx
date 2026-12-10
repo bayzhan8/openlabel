@@ -21,7 +21,7 @@ it('shows OCR progress, applies a volume label to a new drink, and retains manua
     return new Promise<string>(resolve => { finish = resolve })
   })
   const save = vi.fn().mockResolvedValue(undefined)
-  render(<ProductForm barcode="03068320115153" product={null} save={save} recognize={recognize} />)
+  render(<ProductForm barcode="02999999999991" product={null} save={save} recognize={recognize} />)
   upload()
   expect(screen.getByRole('status')).toHaveTextContent('Reading label… 64%')
   expect(screen.getByRole('button', { name: 'Save local product' })).toBeDisabled()
@@ -41,8 +41,8 @@ it('shows OCR progress, applies a volume label to a new drink, and retains manua
 
 it.each(['blank', 'error'])('keeps the partial record editable when OCR returns %s', async result => {
   const recognize = result === 'blank' ? vi.fn().mockResolvedValue('Unreadable') : vi.fn().mockRejectedValue(new Error('Cannot decode'))
-  render(<ProductForm barcode="03068320115153" save={vi.fn()} recognize={recognize}
-    product={{ barcode: '03068320115153', name: 'Partial label', nutriments: { protein: 4 }, sources: {} }} />)
+  render(<ProductForm barcode="02999999999991" save={vi.fn()} recognize={recognize}
+    product={{ barcode: '02999999999991', name: 'Partial label', nutriments: { protein: 4 }, sources: {} }} />)
   upload()
   await screen.findByText('Could not read nutrition values — enter manually or try a clearer photo.')
   expect(screen.getByLabelText('Protein (g)')).toHaveValue(4)
