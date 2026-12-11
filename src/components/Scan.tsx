@@ -41,6 +41,8 @@ export function Scan({ onScan }: { onScan: (result: ScanResult) => void }) {
     releaseCamera()
     setCamera(false)
     setPending(false)
+    setHasFlip(false)
+    setHasTorch(false)
     setTorch(false)
   }, [releaseCamera])
 
@@ -81,6 +83,11 @@ export function Scan({ onScan }: { onScan: (result: ScanResult) => void }) {
     const controller = new AbortController()
     active.current = controller
     setPending(true)
+    function unavailable() {
+      if (controller.signal.aborted) return
+      stop()
+      setMessage('Camera unavailable. Use a photo or enter the barcode.')
+    }
     try {
       const media = await requestCamera(navigator.mediaDevices, direction, controller.signal)
       if (controller.signal.aborted || !video.current) {
@@ -89,15 +96,17 @@ export function Scan({ onScan }: { onScan: (result: ScanResult) => void }) {
       }
       stream.current = media
       const track = media.getVideoTracks()[0]
+      track?.addEventListener('ended', unavailable, { once: true, signal: controller.signal })
       const capabilities = track?.getCapabilities?.() as (MediaTrackCapabilities & { torch?: boolean }) | undefined
       setHasTorch(Boolean(capabilities?.torch))
+      await startDecoder(video.current, media, scan, controller.signal, unavailable)
+      if (controller.signal.aborted) return
       setCamera(true)
       setPending(false)
       setFacing(direction)
-      void navigator.mediaDevices.enumerateDevices().then(devices => {
+      void navigator.mediaDevices.enumerateDevices?.().then(devices => {
         if (!controller.signal.aborted) setHasFlip(devices.filter(device => device.kind === 'videoinput').length > 1)
       }).catch(() => undefined)
-      await startDecoder(video.current, media, scan, controller.signal)
     } catch (error) {
       if (controller.signal.aborted) return
       stop()
@@ -114,7 +123,9 @@ export function Scan({ onScan }: { onScan: (result: ScanResult) => void }) {
     try {
       await track.applyConstraints({ advanced: [{ torch: next } as MediaTrackConstraintSet] })
       if (stream.current?.getVideoTracks()[0] === track) setTorch(next)
-    } catch { setMessage('The torch is unavailable on this camera.') }
+    } catch {
+      if (stream.current?.getVideoTracks()[0] === track) setMessage('The torch is unavailable on this camera.')
+    }
   }
 
   async function photo(file: File) {

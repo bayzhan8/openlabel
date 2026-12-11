@@ -24,4 +24,10 @@ describe('normalizeBarcode', () => {
     expect(normalizeBarcode('96385074', 'upce')).toBeNull()
     expect(normalizeBarcode('01234505')?.format).toBe('upce')
   })
+  it('does not query an unrelated EAN-8 when the camera identifies a dual-valid UPC-E', () => {
+    expect(normalizeBarcode('01000009')?.gtin).toBe('00000001000009')
+    expect(normalizeBarcode('01000009', 'upce')).toEqual({
+      gtin: '00010000000009', format: 'upce', queries: ['010000000009', '0010000000009', '00010000000009'],
+    })
+  })
 })

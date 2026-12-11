@@ -37,7 +37,7 @@ it('reports that camera support is unavailable without blocking manual entry', (
 
 function fakeCamera() {
   const stop = vi.fn()
-  const track = { stop, getCapabilities: () => ({}) }
+  const track = Object.assign(new EventTarget(), { stop, getCapabilities: () => ({}) })
   const media = { getTracks: () => [track], getVideoTracks: () => [track] } as unknown as MediaStream
   const getUserMedia = vi.fn<MediaDevices['getUserMedia']>().mockResolvedValue(media)
   Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia, enumerateDevices: async () => [] } })

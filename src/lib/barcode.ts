@@ -32,7 +32,7 @@ export function normalizeBarcode(input: string, hint?: BarcodeFormat): Normalize
   const expanded = format === 'upce' ? expandUpce(value) : value
   if (!expanded || !validCheckDigit(expanded)) return null
   const gtin = expanded.padStart(14, '0')
-  const queries = new Set([value])
+  const queries = new Set(format === 'upce' && validCheckDigit(value) ? [] : [value])
   if (format === 'ean8' || (format === 'gtin14' && gtin.startsWith('000000'))) queries.add(gtin.slice(6))
   else {
     if (gtin.startsWith('00')) queries.add(gtin.slice(2))

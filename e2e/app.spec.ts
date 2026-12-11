@@ -567,6 +567,93 @@ test('camera permission denial keeps photo and manual options available', async 
   await expect(page.getByLabel('Enter barcode')).toBeVisible()
 })
 
+async function mockCamera(page: Page, bits?: string) {
+  await page.addInitScript(encoded => {
+    let starts = 0
+    let stops = 0
+    Object.defineProperty(navigator, 'mediaDevices', { value: {
+      getUserMedia: async (constraints: MediaStreamConstraints) => {
+        const facing = (constraints.video as MediaTrackConstraints).facingMode as ConstrainDOMStringParameters
+        document.documentElement.dataset.cameraStarts = String(++starts)
+        document.documentElement.dataset.cameraFacing = String(facing.ideal)
+        const track = Object.assign(new EventTarget(), {
+          getCapabilities: () => ({}),
+          stop: () => { document.documentElement.dataset.cameraStops = String(++stops) },
+        })
+        return { getTracks: () => [track], getVideoTracks: () => [track] }
+      },
+      enumerateDevices: async () => [{ kind: 'videoinput', label: '' }, { kind: 'videoinput', label: '' }],
+    } })
+    Object.defineProperties(HTMLVideoElement.prototype, {
+      srcObject: { writable: true, value: null },
+      readyState: { get: () => 2 },
+      videoWidth: { get: () => 476 },
+      videoHeight: { get: () => 138 },
+      play: { value: async () => undefined },
+    })
+    Object.defineProperty(globalThis, 'BarcodeDetector', { value: class {
+      static async getSupportedFormats() { return ['ean_8', 'ean_13', 'upc_a', 'upc_e', 'itf', 'code_128'] }
+      async detect() {
+        if (encoded) throw new DOMException('Cannot read the video frame', 'InvalidStateError')
+        const rawValue = document.documentElement.dataset.scanBarcode
+        return rawValue ? [
+          { rawValue: '3017620422004', format: 'ean_13' },
+          { rawValue, format: 'ean_13' }, { rawValue, format: 'ean_13' },
+        ] : []
+      }
+    } })
+    if (encoded) {
+      const drawImage = CanvasRenderingContext2D.prototype.drawImage
+      Object.defineProperty(CanvasRenderingContext2D.prototype, 'drawImage', { value: function (this: CanvasRenderingContext2D, ...args: Parameters<typeof drawImage>) {
+        if (!(args[0] instanceof HTMLVideoElement)) return drawImage.apply(this, args)
+        this.fillStyle = 'white'
+        this.fillRect(0, 0, 476, 138)
+        this.fillStyle = 'black'
+        for (const [index, bit] of [...encoded].entries()) {
+          if (bit === '1') this.fillRect((index + 12) * 4, 8, 4, 120)
+        }
+      } })
+    }
+  }, bits)
+}
+
+test('camera stops when hidden, flips, and scans the same and different products after Back', async ({ page }) => {
+  await mockCamera(page)
+  await mockProviders(page)
+  const html = page.locator('html')
+  const start = page.getByRole('button', { name: 'Start camera' })
+  const ready = page.getByText('Camera ready. Point it at a barcode.')
+  await start.click()
+  await expect(ready).toBeVisible()
+  await page.getByRole('button', { name: 'Flip camera' }).click()
+  await expect(html).toHaveAttribute('data-camera-facing', 'user')
+  await expect(html).toHaveAttribute('data-camera-stops', '1')
+  await expect(ready).toBeVisible()
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true })
+    document.dispatchEvent(new Event('visibilitychange'))
+    Object.defineProperty(document, 'hidden', { value: false })
+  })
+  await expect(start).toBeVisible()
+  await expect(html).toHaveAttribute('data-camera-stops', '2')
+  expect(await page.locator('video').evaluate(video => (video as HTMLVideoElement).srcObject)).toBeNull()
+
+  for (const [index, barcode] of [main, main, evian, main].entries()) {
+    await start.click()
+    await expect(ready).toBeVisible()
+    await html.evaluate((node, code) => { node.dataset.scanBarcode = code }, barcode)
+    await expect(title(page, barcode === main ? 'Test cereal' : 'Evian 500ml')).toBeVisible()
+    await expect(html).toHaveAttribute('data-camera-stops', String(index + 3))
+    await html.evaluate(node => { delete node.dataset.scanBarcode })
+    await page.getByRole('button', { name: 'Back to Scan' }).click()
+    await expect(start).toBeVisible()
+    await expect(page).not.toHaveURL(/barcode=/)
+  }
+  await tab(page, 'History')
+  await expect(page.getByRole('button', { name: /^Test cereal/ })).toHaveCount(3)
+  await expect(page.getByRole('button', { name: /^Evian 500ml/ })).toHaveCount(1)
+})
+
 test('a photo decoded by BarcodeDetector opens its product', async ({ page }) => {
   await page.addInitScript(barcode => {
     Object.defineProperty(globalThis, 'BarcodeDetector', { value: class {
@@ -579,10 +666,7 @@ test('a photo decoded by BarcodeDetector opens its product', async ({ page }) =>
   await expect(title(page, 'Test cereal')).toBeVisible()
 })
 
-test('ZXing reads a real EAN-13 image without BarcodeDetector', async ({ page }) => {
-  await page.addInitScript(() => {
-    Object.defineProperty(globalThis, 'BarcodeDetector', { value: undefined })
-  })
+function ean13Fixture() {
   const left = ['0001101', '0011001', '0010011', '0111101', '0100011', '0110001', '0101111', '0111011', '0110111', '0001011']
   const invert = (data: string) => [...data].map(bit => bit === '0' ? '1' : '0').join('')
   const parity = 'LLGGGL'
@@ -591,10 +675,32 @@ test('ZXing reads a real EAN-13 image without BarcodeDetector', async ({ page })
     return parity[index] === 'L' ? data : [...invert(data)].reverse().join('')
   }).join('')
   const encodedRight = [...main.slice(7)].map(digit => invert(left[Number(digit)])).join('')
-  const bits = '101' + encodedLeft + '01010' + encodedRight + '101'
+  return '101' + encodedLeft + '01010' + encodedRight + '101'
+}
+
+test('camera falls back to real ZXing decoding after native detection throws', async ({ page }) => {
+  await mockCamera(page, ean13Fixture())
+  await mockProviders(page)
+  await page.getByRole('button', { name: 'Start camera' }).click()
+  await expect(title(page, 'Test cereal')).toBeVisible()
+  await expect(page.locator('html')).toHaveAttribute('data-camera-stops', '1')
+})
+
+test('ZXing reads a real EAN-13 image without BarcodeDetector', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(globalThis, 'BarcodeDetector', { value: undefined })
+  })
+  const bits = ean13Fixture()
   const bars = [...bits].map((bit, index) => bit === '1' ? `<rect x="${(index + 12) * 4}" y="8" width="4" height="120"/>` : '').join('')
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="476" height="138"><rect width="100%" height="100%" fill="white"/>${bars}</svg>`
   await mockProviders(page)
-  await page.getByLabel('Decode from photo').setInputFiles({ name: 'label.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(svg) })
+  const picker = page.getByLabel('Decode from photo')
+  const icon = 'public/icon-192.png'
+  for (let attempt = 0; attempt < 2; attempt++) {
+    await picker.setInputFiles(icon)
+    await expect(picker).toHaveValue('')
+    await expect(page.getByRole('alert')).toContainText('No readable food barcode found in this photo')
+  }
+  await picker.setInputFiles({ name: 'label.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(svg) })
   await expect(title(page, 'Test cereal')).toBeVisible()
 })
