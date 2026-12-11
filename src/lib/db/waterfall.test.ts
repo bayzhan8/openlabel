@@ -145,6 +145,25 @@ it('preserves stale on network failure and allows custom entries to take precede
   expect((await lookup.lookup(upc)).product).toMatchObject({ name: 'Mine' })
   expect(fetcher).toHaveBeenCalledTimes(before)
 })
+it('preserves an image from a lower-priority source and through an image-less refresh', async () => {
+  const db = storage()
+  const imageUrl = 'https://images.openproductsfacts.org/product.jpg'
+  let refreshed = false
+  const fetcher = vi.fn(async (input: RequestInfo | URL) => {
+    const url = String(input)
+    if (url.includes('openfoodfacts')) return response({ status: 1, product: {
+      code: upc, product_name: 'Cereal', ...(refreshed ? { ingredients_text: 'Oats', nutriments: nutrition } : {}),
+    } })
+    if (url.includes('openproductsfacts') && !refreshed) return response({ status: 1, product: { code: upc, image_url: imageUrl } })
+    return response({ foods: [] })
+  })
+  const lookup = createProductLookup({ fetcher, storage: db })
+  const visual = { imageUrl, sources: { imageUrl: 'open-products-facts' } }
+  expect(await lookup.lookup(upc)).toMatchObject({ product: visual })
+  refreshed = true
+  expect(await lookup.lookup(upc, undefined, true)).toMatchObject({ product: visual })
+  expect(await db.getCachedProduct(gtin)).toMatchObject({ product: visual, stale: false })
+})
 it('filters out the scanned product, duplicates, and malformed alternatives', async () => {
   const fetcher = vi.fn(async (input: RequestInfo | URL) => {
     expect(new URL(String(input)).searchParams.get('categories_tags')).toBe('en:cereal')

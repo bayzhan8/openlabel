@@ -12,6 +12,7 @@ import type { BetterAlternative } from '../lib/db/openFoodFacts'
 import type { ProviderError } from '../lib/db/waterfall'
 import type { AdditiveMatch, NormalizedProduct, NutritionBasis, Nutriments, NutriGrade, RiskTier, ScoreBreakdown, ScoreGoal as Goal, UserPreferences } from '../types/product'
 import { ProductForm } from './ProductForm'
+import { ProductVisual } from './ProductVisual'
 import { IngredientWatch } from './IngredientWatch'
 import { ExposureNotes } from './ExposureNotes'
 import { CopyLink } from './CopyLink'
@@ -166,7 +167,6 @@ export function Product({ barcode, product, preferences, alternatives, saved, to
   open: (product: NormalizedProduct) => void; compare: (alternative?: NormalizedProduct) => void; providerErrors?: ProviderError[]
   updateGoal?: (goal: Goal) => void
 }) {
-  const [imageFailed, setImageFailed] = useState(false)
   if (!product) return <div className="stack">
     <div><p className="eyebrow mono">{barcode}</p>
       {providerErrors.length ? <>
@@ -204,9 +204,7 @@ export function Product({ barcode, product, preferences, alternatives, saved, to
   ].filter(Boolean).join(' · ')
   return <div className="stack ledger-product">
     <header className="card product-header">
-      {product.imageUrl && !imageFailed ? <img src={product.imageUrl} alt="" referrerPolicy="no-referrer" onError={() => setImageFailed(true)} /> :
-        <div className="product-placeholder" aria-hidden="true"><svg viewBox="0 0 48 48" width="48" height="48" fill="none">
-          <path d="M9 11h30v26H9zM15 29h18m-18-5h18m-18-5h10" stroke="currentColor" strokeWidth="1.5" /></svg></div>}
+      <ProductVisual product={product} />
       <div className="stack compact"><p className="eyebrow">Product label</p>
         <h2>{product.name ?? 'Unnamed product'}</h2>
         {(product.brand || product.quantity) && <p>{[product.brand, product.quantity].filter(Boolean).join(' · ')}</p>}
@@ -268,7 +266,7 @@ export function Product({ barcode, product, preferences, alternatives, saved, to
       <h3 id="alternatives-heading">Better alternatives</h3>
       <p>Higher-scoring products in the same category.</p>
       <ul className="item-list alternative-list">{alternatives.map(({ product: item, delta }) => <li key={item.barcode} className="stack compact">
-        <strong>{item.name}</strong>
+        <div className="visual-label"><ProductVisual product={item} /><strong>{item.name}</strong></div>
         <div className="badges"><ScoreBadge score={calculateOpenLabelScore(item, preferences.weights, preferences.goal)} /><span className="badge" data-tone="good">+{delta} pts</span></div>
         <div className="actions">
           <button aria-label={`Inspect ${item.name}`} onClick={() => open(item)}>Inspect</button>

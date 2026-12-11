@@ -26,8 +26,16 @@ export function strings(value: unknown): string[] {
   return list(value).flatMap(item => text(item) ?? [])
 }
 export function imageUrl(value: unknown): string | undefined {
-  const url = text(value)
-  if (url && /^https:\/\//i.test(url)) return url
+  const candidate = text(value)
+  if (!candidate || !/^https?:\/\//i.test(candidate)) return
+  try {
+    const url = new URL(candidate)
+    if (url.username || url.password) return
+    if (url.protocol === 'http:' && !url.port && /^(images|static)\.open(food|products)facts\.org$/.test(url.hostname)) {
+      url.protocol = 'https:'
+    }
+    if (url.protocol === 'https:') return url.href
+  } catch { return undefined }
 }
 export function scale(value: number | undefined, factor: number): number | undefined {
   return value === undefined ? undefined : number((value * factor).toPrecision(15))

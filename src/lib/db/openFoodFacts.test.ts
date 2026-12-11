@@ -1,6 +1,8 @@
 import { expect, it, vi } from 'vitest'
 import type { NormalizedProduct } from '../../types/product'
-import { fetchBetterAlternatives } from './openFoodFacts'
+import { normalizeBarcode } from '../barcode'
+import { fetchBetterAlternatives, lookupOpenFoodFacts, searchOpenFoodFacts } from './openFoodFacts'
+import { lookupOpenProductsFacts } from './openProductsFacts'
 
 const base: NormalizedProduct = {
   barcode: '3017620422003', categories: ['en:foods', 'en:spreads', 'en:hazelnut-spreads'],
@@ -12,6 +14,36 @@ const codes = ['96385074', '3068320055008', '5449000000996', '036000291452']
 const candidate = (code: string, ingredients_text = 'Oats') => ({
   code, product_name: code, ingredients_text,
   nutriments: { 'energy-kj_100g': 420, sugars_100g: 3, 'saturated-fat_100g': 0, salt_100g: 0, proteins_100g: 5 },
+})
+const imageFields = ['image_front_url', 'image_front_small_url', 'image_url', 'image_small_url', 'selected_images']
+const photo = 'https://images.openfoodfacts.org/products/photo.jpg'
+
+it.each([
+  [{ selected_images: { front: { display: { fr: 'https://example.test/other.jpg', en: photo } } }, image_front_small_url: 'https://example.test/small.jpg' }, photo],
+  [{ image_front_url: 'https://', selected_images: { front: { display: { fr: photo, en: 'javascript:example' } } } }, photo],
+  [{ image_front_url: 'http://images.openfoodfacts.org/products/photo.jpg' }, photo],
+  [{ image_front_url: 'http://example.test/insecure.jpg', image_url: photo }, photo],
+  [{ image_front_small_url: photo }, photo],
+  [{ selected_images: { front: { small: { fr: photo } } } }, photo],
+  [{ image_small_url: photo }, photo],
+])('falls back to the best valid product image for %j', async (fields, expected) => {
+  const get = vi.fn<(url: string) => Promise<unknown>>(async () => ({ status: 1, product: { ...candidate(codes[0]), ...fields } }))
+  const code = normalizeBarcode(codes[0])!
+  for (const lookup of [lookupOpenFoodFacts, lookupOpenProductsFacts]) {
+    expect(await lookup(code, get)).toMatchObject({ imageUrl: expected })
+  }
+  for (const [url] of get.mock.calls) {
+    expect(new URL(url).searchParams.get('fields')?.split(',')).toEqual(expect.arrayContaining(imageFields))
+  }
+})
+
+it('requests and uses image fallbacks in search and better alternatives', async () => {
+  const get = vi.fn<(url: string) => Promise<unknown>>(async () => ({ products: [{ ...candidate(codes[0]), image_url: photo }] }))
+  expect(await searchOpenFoodFacts('Oats', get)).toMatchObject([{ imageUrl: photo }])
+  expect(await fetchBetterAlternatives(base, get, weights)).toMatchObject([{ product: { imageUrl: photo } }])
+  for (const [url] of get.mock.calls) {
+    expect(new URL(url).searchParams.get('fields')?.split(',')).toEqual(expect.arrayContaining(imageFields))
+  }
 })
 
 it('starts at the most specific category and stops when there are four higher scores', async () => {

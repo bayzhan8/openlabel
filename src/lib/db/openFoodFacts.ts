@@ -7,8 +7,17 @@ import { classify, imageUrl, list, number, record, scale, sourced, strings, text
 import type { JsonFetch } from './shared'
 
 const base = 'https://world.openfoodfacts.org'
-const fields = 'code,product_name,product_name_en,brands,quantity,serving_size,serving_quantity,serving_quantity_unit,image_front_url,ingredients_text,ingredients_text_en,additives_tags,ingredients_analysis_tags,allergens_tags,categories_tags,labels_tags,nova_group,nova_groups_markers,packaging_materials_tags,packagings,packaging_tags,nutriments,nutriscore'
+const fields = 'code,product_name,product_name_en,brands,quantity,serving_size,serving_quantity,serving_quantity_unit,image_front_url,image_front_small_url,image_url,image_small_url,selected_images,ingredients_text,ingredients_text_en,additives_tags,ingredients_analysis_tags,allergens_tags,categories_tags,labels_tags,nova_group,nova_groups_markers,packaging_materials_tags,packagings,packaging_tags,nutriments,nutriscore'
 const certifications = new Set(['en:usda-organic', 'en:eu-organic', 'en:canada-organic', 'en:ab-agriculture-biologique', 'en:japanese-organic-jas', 'en:soil-association-organic'])
+
+function factsImage(product: Record<string, unknown>) {
+  const front = record(record(product.selected_images).front)
+  const display = record(front.display)
+  const small = record(front.small)
+  return [product.image_front_url, display.en, ...Object.values(display), product.image_url,
+    product.image_front_small_url, small.en, ...Object.values(small), product.image_small_url]
+    .map(imageUrl).find(Boolean)
+}
 
 function factsProduct(product: Record<string, unknown>, gtin: string, source: 'open-food-facts' | 'open-products-facts'): NormalizedProduct | null {
   const categories = strings(product.categories_tags)
@@ -33,7 +42,7 @@ function factsProduct(product: Record<string, unknown>, gtin: string, source: 'o
     name: text(product.product_name_en) ?? text(product.product_name),
     brand: text(product.brands) ?? (strings(product.brands).map(tag => tag.replace(/^[a-z]{2}:/, '').replaceAll('-', ' ')).join(', ') || undefined),
     quantity: text(product.quantity),
-    imageUrl: imageUrl(product.image_front_url),
+    imageUrl: factsImage(product),
     servingSize: servingSize ?? (servingQuantityG ? `${servingQuantityG} ${basisUnit === 'ml' ? 'mL' : 'g'}` : undefined),
     servingQuantityG,
     category,

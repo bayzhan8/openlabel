@@ -10,6 +10,7 @@ import type { NormalizedProduct, Nutriments, RiskTier, ScanHistoryEntry, ScoreGo
 import { Search } from './Browse'
 import type { SearchState } from './Browse'
 import { CopyLink } from './CopyLink'
+import { ProductVisual } from './ProductVisual'
 import { ScoreGoal as GoalSelect } from './ScoreGoal'
 import { SignalDrawer } from './SignalDrawer'
 import { formatNumber } from './shared'
@@ -102,12 +103,10 @@ function CompareCard({ slot, label, score, delta, open, change }: {
   slot: CompareSlot; label: typeof labels[number]; score?: Data['score']; delta?: number; open: () => void; change: () => void
 }) {
   const { barcode, product, pending, failed } = slot
-  const [imageFailed, setImageFailed] = useState(false)
   return <section className="card compare-card" aria-label={`Product ${label}`}>
     <p className="eyebrow">Product {label}</p>
     <div className="compare-card-top">
-      {product?.imageUrl && !imageFailed ? <img src={product.imageUrl} alt="" referrerPolicy="no-referrer" onError={() => setImageFailed(true)} /> :
-        <span className="compare-placeholder" aria-hidden="true">▤</span>}
+      <ProductVisual product={product} />
       <div>
         {product ? <button className="compare-product" title={product.name} onClick={open}><span>{product.name ?? 'Unnamed product'}</span></button> :
           <p role={pending ? 'status' : undefined}>{pending ? 'Looking up…' : barcode ? failed ? 'Lookup incomplete' : 'Product not found' : 'Not selected'}</p>}

@@ -103,8 +103,11 @@ export function createProductLookup({
         product = product ? merge(product, result) : result
         if (complete(product)) break
       }
-      if (product && cached && !complete(product)) product = merge(product, cached.product)
-      else if (product) await storage.putCachedProduct(product).catch(() => undefined)
+      if (product) {
+        if (cached) mergeField(product, cached.product, 'imageUrl')
+        if (cached && !complete(product)) product = merge(product, cached.product)
+        else await storage.putCachedProduct(product).catch(() => undefined)
+      }
       product ??= cached?.product ?? null
       if (product) return { status: 'found', product, providerErrors }
       return { status: providerErrors.length ? 'partial_outage' : 'not_found', product: null, providerErrors }

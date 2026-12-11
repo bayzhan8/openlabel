@@ -83,6 +83,7 @@ export default function App() {
     const { weights, goal = 'general' } = prefRef.current
     const entry = {
       id: crypto.randomUUID(), barcode: product.barcode, name: product.name, scannedAt: Date.now(),
+      imageUrl: product.imageUrl, category: product.category, categories: product.categories,
       score: calculateOpenLabelScore(product, weights, goal).total, goal,
     }
     await storage.addHistory(entry)

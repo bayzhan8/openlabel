@@ -18,6 +18,57 @@ const facts = {
 }
 const alternate = { code: alternative, product_name: 'Plain whole oats', ingredients_text: 'Whole oats', nutriments: nutrition }
 
+test('broken product photos use category illustrations and valid photos follow products across views', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  const broken = 'https://images.openfoodfacts.org/test-broken.jpg'
+  const working = 'https://images.openfoodfacts.org/test-working.svg'
+  await page.route(broken, route => route.fulfill({ status: 404, body: '' }))
+  await page.route(working, route => route.fulfill({ path: 'public/icon.svg', contentType: 'image/svg+xml' }))
+  const cereal = { ...facts, image_front_url: broken }
+  await mockProviders(page, cereal)
+  await page.route(/world\.openfoodfacts\.org\/api\/v2\/product\/0*3068320055008\.json/, route => route.fulfill({
+    json: { status: 1, product: {
+      code: evian, product_name: 'Evian 500ml', categories_tags: ['en:mineral-waters'], image_url: working,
+      nutriments: { 'energy-kj_100g': 0, sugars_100g: 0, 'saturated-fat_100g': 0, salt_100g: 0, proteins_100g: 0 },
+    } },
+    headers: { 'access-control-allow-origin': '*' },
+  }))
+  const productVisual = page.locator('.product-header .product-visual')
+  await scan(page, main)
+  await expect(title(page, 'Test cereal')).toBeVisible()
+  await expect(productVisual.locator('img')).toHaveCount(0)
+  await expect(productVisual).toHaveAttribute('data-illustration', 'grain')
+  await expect(productVisual.locator('svg')).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Better alternatives' }).locator('[data-illustration="grain"] svg')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Back to Scan' }).click()
+  await page.getByRole('button', { name: 'Evian' }).click()
+  await expect(title(page, 'Evian 500ml')).toBeVisible()
+  await expect(productVisual.locator('img')).toHaveAttribute('data-loaded', 'true')
+  await expect(productVisual.locator('img')).toHaveAttribute('src', working)
+
+  await tab(page, 'History')
+  await page.reload()
+  await expect(page.getByRole('button', { name: /^Evian 500ml/ }).locator('img')).toHaveAttribute('data-loaded', 'true')
+  await expect(page.getByRole('button', { name: /^Test cereal/ }).locator('[data-illustration="grain"] svg')).toBeVisible()
+
+  await page.goto(`./?compare=${main},${evian}`)
+  const left = page.getByRole('region', { name: 'Product A', exact: true })
+  const right = page.getByRole('region', { name: 'Product B', exact: true })
+  await expect(left.locator('[data-illustration="grain"] svg')).toBeVisible()
+  await expect(right.locator('img')).toHaveAttribute('data-loaded', 'true')
+  await page.getByRole('button', { name: 'Swap' }).click()
+  await expect(left.locator('img')).toHaveAttribute('data-loaded', 'true')
+  await expect(right.locator('[data-illustration="grain"] svg')).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
+
+  await tab(page, 'Search')
+  await page.getByRole('searchbox', { name: 'Product name or brand' }).fill('cereal')
+  await page.getByRole('button', { name: 'Search', exact: true }).last().click()
+  await expect(page.getByRole('list', { name: 'Search results' }).getByRole('button', { name: /^Test cereal/ })
+    .locator('[data-illustration="grain"] svg')).toBeVisible()
+})
+
 test('shows informational exposure findings, compare rows and a persistent display setting at 390 px', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   const product = {

@@ -97,10 +97,9 @@ export interface UserPreferences {
   showExposureNotes?: boolean
   nutritionBasis?: NutritionBasis
 }
-export interface ScanHistoryEntry {
+export interface ScanHistoryEntry extends Pick<NormalizedProduct, 'name' | 'imageUrl' | 'category' | 'categories'> {
   id: string
   barcode: string
-  name?: string
   score?: number | null
   goal?: ScoreGoal
   scannedAt: number
